@@ -39,7 +39,7 @@ The data from `discover` can be out of date. For each stop in each plan file, do
 If you have no web search tool, mark each check that needs a search UNCHECKED. Add each one to `Unchecked`. Never mark it PASS.
 
 ### 2. Check the shape of each day
-For each day, do the checks B1–B8 in `references/checklist.md`. Use the `Energy` and the `Dwell style` of TRIP-INTENT. For B8, write the side quests in `Side quests`.
+For each day, do the checks B1–B9 in `references/checklist.md`. Use the `Energy` and the `Dwell style` of TRIP-INTENT. For B8, write the side quests in `Side quests`.
 
 ### 3. Write the change lines
 For each item that fails, write one or more change lines in the format of `trip-route`:
@@ -58,6 +58,8 @@ Examples:
 - A stop is closed on the date: `drop | Cabot Tower | closed for a roof leak`.
 - A museum closes before arrival plus dwell: `order | 1 | SS Great Britain > Harbour walk > Clifton Arcade`.
 - A day has no unplanned block: lower the `dwell` of the longest stop, or `drop` the stop with the lowest value.
+
+Write each `dwell` and meal time as a multiple of 5. Write each HH:MM in a change line on a 5-minute mark, for example 13:45, not 13:42. A train or bus departure or a booked slot keeps its real minute.
 
 When no change line can make a failed item pass, return STATUS BLOCKED. Example: no train reaches the deadline. Write the item and the reason in `Reason`.
 

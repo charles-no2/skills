@@ -37,6 +37,19 @@ def _hm(dt):
     return dt.strftime("%H:%M")
 
 
+# Planned times land on 5-minute marks (13:45, not 13:42). A time to the
+# minute reads as a promise the day cannot keep. Rounding is always UP, so it
+# only ever adds slack.
+STEP_MIN = 5
+
+
+def _ceil_step(dt):
+    """Round a datetime up to the next STEP_MIN mark on the clock."""
+    if dt.second or dt.microsecond:
+        dt = dt.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return dt + timedelta(minutes=(-dt.minute) % STEP_MIN)
+
+
 def _write(path, obj):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
@@ -83,6 +96,13 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
     entry reports its inbound `drive_min` (padded), `drive_raw_min` (Google's
     estimate), and `drive_pad_min` (the slack baked in); `final_leg` carries the
     same for the last hop into the destination.
+
+    Each arrival and departure is rounded up to a STEP_MIN mark. The extra
+    minutes of an arrival count as pad (`drive_min` and `drive_pad_min` grow);
+    the extra minutes of a departure count as dwell (`dwell_min` grows). So
+    when `start` is on a mark, every leg and every stop is a multiple of
+    STEP_MIN. Time-zone offsets are whole multiples of 15 min, so local
+    clocks stay on the marks too.
     """
     route = providers.compute_route(origin, dest, waypoints=selected, mode=mode)
     legs = route["legs"]
@@ -94,22 +114,22 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
     for i, stop in enumerate(selected):
         leg = legs[i] if i < len(legs) else {"duration_s": 0, "distance_m": 0}
         raw_s = leg["duration_s"] or 0
-        drive_s = pad(raw_s)
-        arrive = t + timedelta(seconds=drive_s)
-        depart = arrive + timedelta(minutes=stop.get("dwell_min", 30))
+        arrive = _ceil_step(t + timedelta(seconds=pad(raw_s)))
+        depart = _ceil_step(arrive + timedelta(minutes=stop.get("dwell_min", 30)))
+        drive_min = round((arrive - t).total_seconds() / 60)
         off, zone = (tz_off(stop) if tz_off else (origin_off, None))
         shift = timedelta(seconds=off - origin_off)
         local_arrive, local_depart = arrive + shift, depart + shift
         timeline.append({
             "stop": stop.get("name"),
             "location": "%s,%s" % (stop["lat"], stop["lng"]),
-            "drive_min": round(drive_s / 60),
+            "drive_min": drive_min,
             "drive_raw_min": round(raw_s / 60),
-            "drive_pad_min": round((drive_s - raw_s) / 60),
+            "drive_pad_min": drive_min - round(raw_s / 60),
             "arrive": _hm(local_arrive),
             "depart": _hm(local_depart),
             "tz": zone,
-            "dwell_min": stop.get("dwell_min", 30),
+            "dwell_min": round((depart - arrive).total_seconds() / 60),
             "rating": stop.get("rating"),
             "reviews": stop.get("reviews"),
             "_arrive_dt": local_arrive,   # local — used for opening-hours check
@@ -118,14 +138,14 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
     last_leg = legs[len(selected)] if len(selected) < len(legs) else (
         legs[-1] if legs else {"duration_s": 0})
     last_raw = last_leg.get("duration_s", 0) or 0
-    last_drive = pad(last_raw)
-    arrive_dest = t + timedelta(seconds=last_drive)
+    arrive_dest = _ceil_step(t + timedelta(seconds=pad(last_raw)))
     total_min = round((arrive_dest - start).total_seconds() / 60)
+    last_min = round((arrive_dest - t).total_seconds() / 60)
     final_leg = {
         "to": dest.get("formatted", "destination"),
-        "drive_min": round(last_drive / 60),
+        "drive_min": last_min,
         "drive_raw_min": round(last_raw / 60),
-        "drive_pad_min": round((last_drive - last_raw) / 60),
+        "drive_pad_min": last_min - round(last_raw / 60),
     }
     return route, timeline, arrive_dest, total_min, final_leg
 
@@ -260,15 +280,15 @@ def cmd_build(args):
             break
 
     if not selected:
-        base_drive = int(round(base_s * (1 + pad_pct)))
-        route, timeline, arrive_dest, total_min = (
-            providers.compute_route(origin, dest, mode=mode),
-            [], start + timedelta(seconds=base_drive), round(base_drive / 60))
+        arrive_dest = _ceil_step(
+            start + timedelta(seconds=int(round(base_s * (1 + pad_pct)))))
+        total_min = round((arrive_dest - start).total_seconds() / 60)
+        route, timeline = providers.compute_route(origin, dest, mode=mode), []
         final_leg = {
             "to": dest.get("formatted", "destination"),
-            "drive_min": round(base_drive / 60),
+            "drive_min": total_min,
             "drive_raw_min": round(base_s / 60),
-            "drive_pad_min": round((base_drive - base_s) / 60),
+            "drive_pad_min": total_min - round(base_s / 60),
         }
 
     for t in timeline:

@@ -14,6 +14,15 @@ Terms in this file:
 - A **candidate** is a place that `discover` found. A **stop** is a candidate that the plan keeps. A **leg** is the travel between two points.
 - `dwell_min` is the time at a stop, in minutes.
 - The **pad** is extra travel time that `build` adds to each leg, as a fraction of the leg. For example, 0.25 adds 25%.
+- A **5-minute mark** is a clock time whose minutes are a multiple of 5, for example 13:45. 13:42 is not on a mark.
+- A **fixed time** is a time that the plan cannot move: a train or bus departure, a booked slot, a service, or the trip start that TRIP-INTENT gives.
+
+## Times on 5-minute marks
+Each planned time is on a 5-minute mark. A time such as 13:42 looks exact, and an exact timetable is usually too tight.
+- `build` and `_build_timeline` round each arrival and each departure up to the next mark. The extra minutes of an arrival go into the pad of the leg (`drive_min` and `drive_pad_min`). The extra minutes of a departure go into the time at the stop (`dwell_min`). Rounding always goes up, so it only adds slack.
+- Set each `dwell_min` to a multiple of 5. Then the rounding does not change the time at the stop.
+- Write each time that you give the scripts on a mark: `--start`, `--end`, the start of each segment in step 4, and the times in `window` and `add` change lines. The exception is a fixed time.
+- A fixed time keeps its real minute. Example: the backup train departs at 14:31. Plan the arrival at the station on a mark before it, for example 14:20.
 
 ## Requirements
 - Export `GOOGLE_MAPS_API_KEY`. The setup is in `references/api_setup.md`. Without the key, the scripts stop with a message. Return STATUS BLOCKED with that message. Never make a plan without the key.
@@ -71,7 +80,7 @@ Open each state file. Add a top-level `"preferences"` key with the `Weights` map
    - each place in the `Skip` list of TRIP-INTENT
 
    Never skip this step. When the plan is over time, `build` removes the stop with the lowest value for each minute it costs. A far stop with a high value can stay in the plan while `build` removes short stops on the route.
-3. **Set `dwell_min` from the traveller.** Do not keep the script defaults, because they use only the place type. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`. The size of the place and the `Dwell style` of TRIP-INTENT give the time. Examples: the script can give 90 min to a "viewpoint" tagged as a hiking area, when the viewpoint is a 10 min photo stop. A small arcade is a 5 min look for a short-stop traveller. This step usually makes room for many short stops.
+3. **Set `dwell_min` from the traveller.** Use a multiple of 5. Do not keep the script defaults, because they use only the place type. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`. The size of the place and the `Dwell style` of TRIP-INTENT give the time. Examples: the script can give 90 min to a "viewpoint" tagged as a hiking area, when the viewpoint is a 10 min photo stop. A small arcade is a 5 min look for a short-stop traveller. This step usually makes room for many short stops.
 4. **Include the real overhead in `dwell_min`:** parking, the walk in, toilets and queues. Do not add spare time to each stop. Spare time goes into unplanned blocks in the day.
 
 Then apply each change line from `Changes`:
@@ -160,7 +169,8 @@ Some stops have a fixed time or a fixed position. Examples: a hotel check-in, a 
 
    The start place and the end place are dicts with `lat` and `lng`, for example `state["origin"]`. `start_dt` is a `datetime` in the local time of the start place.
 3. The timeline builder checks the opening hours at arrival only. For each stop, check that the arrival time plus `dwell_min` is before the closing time. When a stop closes too early, move it earlier in the order, or remove it and add it to the plan's `overflow`.
-4. Join the segments and write `$WORKDIR/plan-day<N>.json` with the keys that `build` writes: `feasible`, `mode`, `depart`, `arrive`, `buffer_min`, `drive_pad_pct`, `drive_pad_total_min`, `map_url`, `timeline`, `final_leg`, `overflow` and `hazards`. Remove the `_arrive_dt` key from each timeline entry first. Make `map_url` with `maps_url.build` (step 5). Make `hazards` with `hazards.check(state["base_route"], "YYYY-MM-DD")`.
+4. The timeline builder rounds the arrival at the end of each segment up to a 5-minute mark. When the segment ends at a fixed time, check that the rounded arrival is before the fixed time, with time to board or check in. When it is not, start the segment earlier or remove a stop.
+5. Join the segments and write `$WORKDIR/plan-day<N>.json` with the keys that `build` writes: `feasible`, `mode`, `depart`, `arrive`, `buffer_min`, `drive_pad_pct`, `drive_pad_total_min`, `map_url`, `timeline`, `final_leg`, `overflow` and `hazards`. Remove the `_arrive_dt` key from each timeline entry first. Make `map_url` with `maps_url.build` (step 5). Make `hazards` with `hazards.check(state["base_route"], "YYYY-MM-DD")`.
 
 ### 5. Transit legs and map links
 **Transit legs.** For each transit leg, get the real lines and departure times from the Routes API:

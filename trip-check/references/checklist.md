@@ -24,6 +24,9 @@ Each item names the real planning mistake that it prevents.
 - [ ] **B8. A side-quest list for each unplanned block.** For each unplanned block, list optional places within about 10 min walk of the route: a church, a market, a shop, a dock, a lane. Give each place its walking time and the reason it is worth a look. Do not put them in the schedule. The traveller chooses on the day. The dwell style gives the length of the list: 3–4 places for each half-day for a short-stop traveller, and 0–2 for a deep traveller.
   Real mistake: Bristol. Some of the best moments were unplanned detours: the dry dock, the M Shed shop and about 45 min of walking with no plan. The plan listed M Shed only under "left out". The traveller found the other places by chance.
 
+- [ ] **B9. Times on 5-minute marks.** Each arrival, departure and time at a stop in the plan is on a 5-minute mark, for example 13:45. Only fixed times keep their real minute: a train or bus departure, a booked slot, a service. The arrival at a fixed time is on a mark before it, with time to board or check in. When a time is off a mark, write a `dwell` change line with a multiple of 5, or a `window` change line on a mark.
+  Mistake it prevents: a time such as 13:42 reads as a promise to the minute. A timetable that exact is usually too tight to keep on foot.
+
 ## C. Each stop: the real-world check
 
 - [ ] **C1. Open on the date.** Search the operator's page for seasonal opening dates and temporary closures. Never assume that a stop is open.

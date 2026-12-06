@@ -6,7 +6,7 @@ The planning checklist has four sections. Each section belongs to the skill that
 |---|---|---|---|
 | A. Frame: before any search for stops | A1, A2, A3, A5 | `trip-intent` | `trip-intent/references/checklist.md` |
 | A. Frame: meals | A4 | `trip-meals` | `trip-meals/references/checklist.md` |
-| B. Shape of the day | B1–B8 | `trip-check` | `trip-check/references/checklist.md` |
+| B. Shape of the day | B1–B9 | `trip-check` | `trip-check/references/checklist.md` |
 | C. Each stop | C1–C6, C8 | `trip-check` | `trip-check/references/checklist.md` |
 | C. Meal setting | C7 | `trip-meals` | `trip-meals/references/checklist.md` |
 | D. Output | D1–D4 | `trip-planning` | this file |

@@ -16,6 +16,8 @@ You need a finished plan. For each day, the plan must give:
 - the stops with their times
 - the travel legs between them: the mode, the duration, and where the traveller boards and exits
 - the fixed times: trains, bookings, services
+
+Copy each time from the plan. Planned times are on 5-minute marks, for example 13:45. Only fixed times, such as trains, bookings and services, keep their real minute. Do not write a time to the minute that the plan did not give.
 - the bookings and tickets that are needed
 
 If the plan came from the `trip-planning` skill, also use its checklist result and its "Check on the day" list.

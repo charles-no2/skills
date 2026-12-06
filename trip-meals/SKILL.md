@@ -43,7 +43,7 @@ For each place, check these four things on the date of the trip:
 Remove each place that fails a check. When no place in a meal window passes, search once more. When still no place passes, write no place for that window. Mark A4 UNCHECKED for that window, with the reason.
 
 ### 4. Choose the places
-For each meal window, choose the best place as `main`. Choose a second place as `backup` when one passed the checks. Write one `add` change line for each `main` place. Use the change line format of `trip-route`:
+For each meal window, choose the best place as `main`. Choose a second place as `backup` when one passed the checks. Write one `add` change line for each `main` place. Write the meal minutes as a multiple of 5, and the target arrival on a 5-minute mark, for example 12:30, not 12:32. Use the change line format of `trip-route`:
 
 ```
 add | <place name and town> | <day number> | <meal minutes, with the queue> | <HH:MM target arrival>
