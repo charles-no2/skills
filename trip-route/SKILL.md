@@ -69,6 +69,8 @@ This step does these three things:
 
 It prints the base duration, the distance and the number of candidates.
 
+**A round trip.** When the day ends within 200 m of its start, for example a day out from home, the base route is the start point only. Its duration is 0. `discover` searches around the start point, and `detour_km` is the distance from the start. `progress` is the compass bearing from the start, so `build` puts the stops in one loop around the start. The loop goes clockwise, and the opening hours can need the other direction. Example: a loop from Kilburn reached Hyde Park Winter Wonderland at 09:55, before it opened at 10:00, and `build` removed it. When the direction is wrong, give an `order` line and build the day with step 4.
+
 ### 2. Rank
 Open each state file. Add a top-level `"preferences"` key with the `Weights` map of TRIP-INTENT. The fallback scoring of the script then uses the weights. In round 1, do these steps for each candidate. In later rounds, do not do these steps again, because they can undo earlier change lines. Apply only the change lines.
 
@@ -137,6 +139,8 @@ The pad is part of the times of each timeline entry. It is not one block at the 
 
 The `final_leg` object reports the same three times for the last leg. The plan also reports `drive_pad_pct` and `drive_pad_total_min`. `buffer_min` is the unplanned time that remains in addition to the pads.
 
+**Transit.** The Routes API does not accept stops between the start and the end of a transit route. For `mode=transit`, the timeline builder gets each leg in a separate request, with the real departure time of that leg. When Google finds no transit route for a leg, for example between two places a short walk apart, the leg uses walking. Each `timeline` entry and `final_leg` have a `leg_mode` field: `transit` or `walking`.
+
 **Time zones.** `build` uses the Google Time Zone API.
 - Give `--start` in the local time of the day's start place. Give `--end` in the local time of the day's end place.
 - `build` corrects the time window when the route crosses a time zone.
@@ -167,7 +171,7 @@ Some stops have a fixed time or a fixed position. Examples: a hotel check-in, a 
        start_dt, pad_pct=<pad>)
    ```
 
-   The start place and the end place are dicts with `lat` and `lng`, for example `state["origin"]`. `start_dt` is a `datetime` in the local time of the start place.
+   The start place and the end place are dicts with `lat` and `lng`, for example `state["origin"]`. `start_dt` is a `datetime` in the local time of the start place. For `mode=transit`, also give `origin_off=<the UTC offset of the start place, in seconds>`. The builder uses it to send each leg's departure time to Google in UTC. The default is 0, which is correct only for a start place on UTC, for example London in winter.
 3. The timeline builder checks the opening hours at arrival only. For each stop, check that the arrival time plus `dwell_min` is before the closing time. When a stop closes too early, move it earlier in the order, or remove it and add it to the plan's `overflow`.
 4. The timeline builder rounds the arrival at the end of each segment up to a 5-minute mark. When the segment ends at a fixed time, check that the rounded arrival is before the fixed time, with time to board or check in. When it is not, start the segment earlier or remove a stop.
 5. Join the segments and write `$WORKDIR/plan-day<N>.json` with the keys that `build` writes: `feasible`, `mode`, `depart`, `arrive`, `buffer_min`, `drive_pad_pct`, `drive_pad_total_min`, `map_url`, `timeline`, `final_leg`, `overflow` and `hazards`. Remove the `_arrive_dt` key from each timeline entry first. Make `map_url` with `maps_url.build` (step 5). Make `hazards` with `hazards.check(state["base_route"], "YYYY-MM-DD")`.
@@ -187,7 +191,7 @@ r = providers._post(providers.ROUTES_URL, body, "routes.legs.steps.transitDetail
 
 The result gives the lines, the departure times, and the station or bus stop for each transfer. Record each transit leg in `Transit legs`. For each fixed train or bus, find the next service after it, and record it as the backup.
 
-**Map links.** A Google Maps URL takes at most 9 waypoints. When a day has more than 9 stops, split the route into two or more maps at a clean break, for example a town halfway. Do not move the extra stops to `overflow`. Build the URL of each part with `maps_url.build(<part start>, <part end>, <part stops>, "<mode>")`. Always give the full Google Maps URL. Never use a link shortener, because a shortener sends the link through a redirect that Google does not support now.
+**Map links.** A Google Maps URL takes at most 9 waypoints. When a day has more than 9 stops, split the route into two or more maps at a clean break, for example a town halfway. Do not move the extra stops to `overflow`. Build the URL of each part with `maps_url.build(<part start>, <part end>, <part stops>, "<mode>")`. For `mode=transit`, Google Maps ignores the waypoints, so one link with stops shows a direct trip that skips them. Give one link for each leg: `maps_url.build_legs(<day start>, <day end>, <ordered stops>, "transit")` returns them in order. Each leg is one part. Always give the full Google Maps URL. Never use a link shortener, because a shortener sends the link through a redirect that Google does not support now.
 
 ## Return
 Return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.

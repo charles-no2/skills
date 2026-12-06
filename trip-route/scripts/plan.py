@@ -17,6 +17,7 @@ import json
 import os
 from datetime import datetime, timedelta
 
+import geo
 import providers
 import places as places_mod
 import optimize
@@ -56,10 +57,30 @@ def _write(path, obj):
         json.dump(obj, f, indent=2)
 
 
+# A day that ends within this distance of its start is a round trip.
+ROUND_TRIP_KM = 0.2
+
+
+def _is_round_trip(origin, dest):
+    return geo.haversine_km((origin["lat"], origin["lng"]),
+                            (dest["lat"], dest["lng"])) < ROUND_TRIP_KM
+
+
+def _base_route(origin, dest, mode):
+    """The route with no stops. A round trip has none: Google returns no route
+    from a point to itself. Its base is the start point alone, so candidates
+    are searched around the start and `detour_km` is the distance from it."""
+    if _is_round_trip(origin, dest):
+        return {"duration_s": 0, "distance_m": 0,
+                "legs": [{"duration_s": 0, "distance_m": 0}],
+                "polyline": geo.encode_polyline([(origin["lat"], origin["lng"])])}
+    return providers.compute_route(origin, dest, mode=mode)
+
+
 def cmd_discover(args):
     origin = providers.geocode(args.origin)
     dest = providers.geocode(args.destination)
-    base = providers.compute_route(origin, dest, mode=args.mode)
+    base = _base_route(origin, dest, args.mode)
     cands = places_mod.discover(base, queries=args.query or None)
     state = {
         "origin": origin,
@@ -104,15 +125,42 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
     STEP_MIN. Time-zone offsets are whole multiples of 15 min, so local
     clocks stay on the marks too.
     """
-    route = providers.compute_route(origin, dest, waypoints=selected, mode=mode)
-    legs = route["legs"]
+    transit = providers.MODE_MAP.get(mode.lower()) == "TRANSIT"
+    points = [origin] + list(selected) + [dest]
+    leg_modes = []
+    if transit:
+        # Routes API takes no waypoints for TRANSIT, and a timetable makes each
+        # leg's time depend on when it starts. So route each leg on its own,
+        # at its real departure time, inside the loop below.
+        routes = []
+
+        def leg_at(i, t):
+            utc = t - timedelta(seconds=origin_off)
+            a, b = points[i], points[i + 1]
+            try:
+                r = providers.compute_route(
+                    a, b, mode=mode,
+                    departure_time=utc.strftime("%Y-%m-%dT%H:%M:%SZ"))
+                leg_modes.append("transit")
+            except providers.ProviderError:
+                # Two points a short walk apart have no transit route.
+                r = providers.compute_route(a, b, mode="walking")
+                leg_modes.append("walking")
+            routes.append(r)
+            return r["legs"][0]
+    else:
+        route = providers.compute_route(origin, dest, waypoints=selected, mode=mode)
+        legs = route["legs"]
+
+        def leg_at(i, t):
+            return legs[i] if i < len(legs) else {"duration_s": 0, "distance_m": 0}
 
     def pad(sec):
         return int(round((sec or 0) * (1 + pad_pct)))
 
     timeline, t = [], start
     for i, stop in enumerate(selected):
-        leg = legs[i] if i < len(legs) else {"duration_s": 0, "distance_m": 0}
+        leg = leg_at(i, t)
         raw_s = leg["duration_s"] or 0
         arrive = _ceil_step(t + timedelta(seconds=pad(raw_s)))
         depart = _ceil_step(arrive + timedelta(minutes=stop.get("dwell_min", 30)))
@@ -134,9 +182,15 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
             "reviews": stop.get("reviews"),
             "_arrive_dt": local_arrive,   # local — used for opening-hours check
         })
+        if transit:
+            timeline[-1]["leg_mode"] = leg_modes[-1]
         t = depart
-    last_leg = legs[len(selected)] if len(selected) < len(legs) else (
-        legs[-1] if legs else {"duration_s": 0})
+    if transit:
+        last_leg = leg_at(len(selected), t)
+        route = providers.stitch_routes(routes)
+    else:
+        last_leg = legs[len(selected)] if len(selected) < len(legs) else (
+            legs[-1] if legs else {"duration_s": 0})
     last_raw = last_leg.get("duration_s", 0) or 0
     arrive_dest = _ceil_step(t + timedelta(seconds=pad(last_raw)))
     total_min = round((arrive_dest - start).total_seconds() / 60)
@@ -147,6 +201,8 @@ def _build_timeline(origin, dest, selected, mode, start, tz_off=None, origin_off
         "drive_raw_min": round(last_raw / 60),
         "drive_pad_min": last_min - round(last_raw / 60),
     }
+    if transit:
+        final_leg["leg_mode"] = leg_modes[-1]
     return route, timeline, arrive_dest, total_min, final_leg
 
 
@@ -283,7 +339,7 @@ def cmd_build(args):
         arrive_dest = _ceil_step(
             start + timedelta(seconds=int(round(base_s * (1 + pad_pct)))))
         total_min = round((arrive_dest - start).total_seconds() / 60)
-        route, timeline = providers.compute_route(origin, dest, mode=mode), []
+        route, timeline = _base_route(origin, dest, mode), []
         final_leg = {
             "to": dest.get("formatted", "destination"),
             "drive_min": total_min,

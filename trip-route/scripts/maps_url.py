@@ -42,3 +42,12 @@ def build(origin, destination, waypoints, mode="driving"):
         wp = "|".join(_pt(w, driving) for w in waypoints)
         base += "&waypoints=" + urllib.parse.quote(wp, safe="")
     return base
+
+
+def build_legs(origin, destination, stops, mode="transit"):
+    """One directions URL for each leg: origin > stop 1 > ... > destination.
+
+    Google Maps ignores waypoints on transit directions, so a transit day
+    needs a link for each leg. Returns a list of URLs in leg order."""
+    pts = [origin] + list(stops) + [destination]
+    return [build(a, b, [], mode) for a, b in zip(pts, pts[1:])]

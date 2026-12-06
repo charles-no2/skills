@@ -10,6 +10,8 @@ import urllib.request
 import urllib.parse
 import urllib.error
 
+import geo
+
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 PLACES_TEXT_URL = "https://places.googleapis.com/v1/places:searchText"
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
@@ -122,10 +124,41 @@ def _dur_seconds(s):
     return int(str(s).rstrip("s") or 0)
 
 
-def compute_route(origin, destination, waypoints=None, mode="driving"):
-    """origin/destination/waypoints are {lat,lng}. Returns route with per-leg timing."""
+def stitch_routes(routes):
+    """Join consecutive one-leg routes into one route with one leg each."""
+    pts = []
+    for r in routes:
+        seg = geo.decode_polyline(r.get("polyline", ""))
+        pts += seg[1:] if pts and seg and seg[0] == pts[-1] else seg
+    return {
+        "duration_s": sum(r["duration_s"] or 0 for r in routes),
+        "distance_m": sum(r["distance_m"] or 0 for r in routes),
+        "legs": [leg for r in routes for leg in r["legs"]],
+        "polyline": geo.encode_polyline(pts),
+    }
+
+
+def compute_route(origin, destination, waypoints=None, mode="driving",
+                  departure_time=None):
+    """origin/destination/waypoints are {lat,lng}. Returns route with per-leg timing.
+
+    `departure_time` is an RFC 3339 UTC string ("2026-12-19T09:00:00Z"). It
+    matters for transit, where the timetable sets the leg time.
+
+    The Routes API refuses intermediate waypoints for TRANSIT. A transit route
+    with stops is therefore asked for one leg at a time and stitched; every
+    leg then uses `departure_time`, so a caller that knows when each leg
+    starts should route the legs itself (plan._build_timeline does).
+    """
     waypoints = waypoints or []
     travel_mode = MODE_MAP.get(mode.lower(), "DRIVE")
+
+    if waypoints and travel_mode == "TRANSIT":
+        pts = [origin] + list(waypoints) + [destination]
+        return stitch_routes([
+            compute_route(a, b, mode=mode, departure_time=departure_time)
+            for a, b in zip(pts, pts[1:])
+        ])
 
     def loc(p):
         return {"location": {"latLng": {"latitude": p["lat"], "longitude": p["lng"]}}}
@@ -136,6 +169,8 @@ def compute_route(origin, destination, waypoints=None, mode="driving"):
         "travelMode": travel_mode,
         "polylineQuality": "OVERVIEW",
     }
+    if departure_time and travel_mode == "TRANSIT":
+        body["departureTime"] = departure_time
     if waypoints:
         body["intermediates"] = [loc(w) for w in waypoints]
     fmask = (

@@ -51,7 +51,12 @@ def greedy_select(candidates, slack_s, mode, max_waypoints=9, prefs=None):
     scored.sort(key=lambda x: x["_ratio"], reverse=True)
     selected, overflow, used = [], [], 0
     for c in scored:
-        if len(selected) >= max_waypoints:
+        if (c.get("value") or 0) <= 0:
+            # Value 0 means "dropped" (a wrong place, the skip list, a `drop`
+            # line). Spare time must never let such a stop back in.
+            c["drop_reason"] = c.get("drop_reason") or "value 0 (dropped)"
+            overflow.append(c)
+        elif len(selected) >= max_waypoints:
             c["drop_reason"] = "waypoint cap (%d) reached" % max_waypoints
             overflow.append(c)
         elif used + c["_cost_s"] <= slack_s:
