@@ -1,0 +1,216 @@
+---
+name: trip-route
+description: Find, rank and fit stops into the time window of a settled trip. Use the Google Maps planner scripts, and write one plan file for each day. Handles driving, walking, cycling and transit, time zones, travel padding, trips of more than one day, and stops in a fixed order. Return one TRIP-ROUTE block with fixed keys. Use when trip-planning has a TRIP-INTENT block, when trip-meals, trip-check or the traveller sends changes to a plan, or when the user says "trip-route". Needs Python 3 and a GOOGLE_MAPS_API_KEY.
+compatibility: Python 3 (standard library only), network access, and a GOOGLE_MAPS_API_KEY environment variable.
+---
+
+# Trip route
+
+Turn a settled trip into timed plan files. This skill does not ask the traveller questions. It does not search the web for opening dates or closures. The trip-check skill does those checks.
+
+Terms in this file:
+- `<skill-dir>` is the folder that holds this SKILL.md.
+- `$WORKDIR` is the working folder for this trip. Write all state files and plan files there. Never write them in the skill folder.
+- A **candidate** is a place that `discover` found. A **stop** is a candidate that the plan keeps. A **leg** is the travel between two points.
+- `dwell_min` is the time at a stop, in minutes.
+- The **pad** is extra travel time that `build` adds to each leg, as a fraction of the leg. For example, 0.25 adds 25%.
+
+## Requirements
+- Export `GOOGLE_MAPS_API_KEY`. The setup is in `references/api_setup.md`. Without the key, the scripts stop with a message. Return STATUS BLOCKED with that message. Never make a plan without the key.
+- Python 3 standard library only. You do not need to install anything.
+
+## Input
+- **TRIP-INTENT:** the block from the trip-intent skill.
+- **$WORKDIR**
+- **Round:** 1 for the first build. Add 1 for each later build.
+- **Changes** (optional): change lines from trip-meals, trip-check or the traveller. Each change line has one of the formats below. The fields use ` | ` between them.
+
+| Change line | What it does |
+|---|---|
+| `value \| <candidate name> \| <number>` | Sets the value of the candidate. |
+| `dwell \| <candidate name> \| <minutes>` | Sets `dwell_min` of the candidate. |
+| `drop \| <candidate name> \| <reason>` | Sets the value of the candidate to 0. |
+| `add \| <place name and town> \| <day number> \| <dwell minutes> \| <HH:MM target arrival, or any>` | Adds a new candidate (step 2). |
+| `order \| <day number> \| <stop name> > <stop name> > …` | Sets the order of the stops of that day (step 4). |
+| `pad \| <fraction>` | Sets the pad for every leg. |
+| `window \| <day number> \| <HH:MM start> \| <HH:MM end>` | Sets the time window of that day. |
+
+When Round is more than 1 and the state files exist, do not do step 1 again. Apply the changes in step 2, then do step 3 or step 4 again.
+
+The state files keep each `value`, `dwell`, `drop` and `add` change for later rounds. The `pad`, `window` and `order` changes are not in the state files. Write them to `$WORKDIR/route-settings.json` when you apply them. At the start of each round after round 1, read that file and use its settings again.
+
+## Steps
+
+### 1. Discover
+Plan one day at a time. Use the `Days` list of TRIP-INTENT. Each line of `Days` gives the start place and the end place of the day. A trip of one day has one line. For each day, run:
+
+```
+python3 <skill-dir>/scripts/plan.py discover --origin "<day start place>" \
+    --destination "<day end place>" --mode <mode> \
+    --state $WORKDIR/state-day<N>.json \
+    --query "<query>" [--query "<query>" ...]
+```
+
+Give each query from the `Queries` list of TRIP-INTENT. When `Queries` is `- none`, give no `--query`. Then the script uses its default scenic searches: viewpoints, waterfalls, lakes, parks and trails.
+
+This step does these three things:
+- It turns the start and end places into coordinates.
+- It calculates the base route.
+- It finds candidates, each with its rating, review count, opening hours and an estimated `dwell_min`.
+
+It prints the base duration, the distance and the number of candidates.
+
+### 2. Rank
+Open each state file. Add a top-level `"preferences"` key with the `Weights` map of TRIP-INTENT. The fallback scoring of the script then uses the weights. In round 1, do these steps for each candidate. In later rounds, do not do these steps again, because they can undo earlier change lines. Apply only the change lines.
+
+1. **Set `value`.** Use your judgement and the weights. A higher value means the stop is worth more of the traveller's time. The default formula is in `references/value_formula.md`.
+2. **Set `value` to 0 for each wrong candidate.** Text search prefers places near the route, but it also returns places far away. Set the value to 0 for these candidates:
+   - a place far from the route. The `detour_km` field gives the distance from the route in km. Example: the query "historic harbour" on a Bristol walk returned Portsmouth Historic Dockyard, about 150 km away.
+   - a duplicate of another candidate
+   - a place with the same name in another region. Example: Yellowstone on a trip from British Columbia to Alberta.
+   - each place in the `Skip` list of TRIP-INTENT
+
+   Never skip this step. When the plan is over time, `build` removes the stop with the lowest value for each minute it costs. A far stop with a high value can stay in the plan while `build` removes short stops on the route.
+3. **Set `dwell_min` from the traveller.** Do not keep the script defaults, because they use only the place type. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`. The size of the place and the `Dwell style` of TRIP-INTENT give the time. Examples: the script can give 90 min to a "viewpoint" tagged as a hiking area, when the viewpoint is a 10 min photo stop. A small arcade is a 5 min look for a short-stop traveller. This step usually makes room for many short stops.
+4. **Include the real overhead in `dwell_min`:** parking, the walk in, toilets and queues. Do not add spare time to each stop. Spare time goes into unplanned blocks in the day.
+
+Then apply each change line from `Changes`:
+- `value`, `dwell` and `drop`: edit the candidate in the state file. If no candidate has that name, add the line to `Changes not applied`. For a `drop` on a day that step 4 builds, also remove the stop from the order of that day.
+- `add`: find the place and add it to the state file of that day with this code:
+
+  ```python
+  import sys, json; sys.path.insert(0, "<skill-dir>/scripts")
+  import providers, geo
+  path = "<WORKDIR>/state-day<N>.json"
+  state = json.load(open(path))
+  pts = geo.decode_polyline(state["base_route"]["polyline"])
+  near = pts[len(pts) // 2]
+  p = providers.search_text("<place name and town>", lat=near[0], lng=near[1], max_results=1)[0]
+  p["dwell_min"] = <dwell minutes>
+  p["value"] = max([c.get("value") or 0 for c in state["candidates"]] + [1]) * 2
+  p["detour_km"] = round(geo.min_dist_to_path_km(pts, p), 2)
+  p["progress"] = round(geo.progress_fraction(pts, p), 4)
+  state["candidates"].append(p)
+  json.dump(state, open(path, "w"), indent=2)
+  ```
+
+  The added stop gets two times the highest value of the day, so `build` keeps it if it fits. When the line gives a target arrival, build the day with step 4, not step 3.
+- `order`: build that day with step 4.
+- `pad`: use the fraction for `--drive-pad-pct` in step 3, and for `pad_pct` in step 4.
+- `window`: use the new start and end for that day.
+
+### 3. Build
+For each day with no fixed order, run:
+
+```
+python3 <skill-dir>/scripts/plan.py build --state $WORKDIR/state-day<N>.json \
+    --start "YYYY-MM-DD HH:MM" --end "YYYY-MM-DD HH:MM" \
+    --out $WORKDIR/plan-day<N>.json --drive-pad-pct <pad>
+```
+
+`build` does these things:
+- It selects the stops that give the most value in the time window.
+- It checks the real route times and the opening hours. It removes each stop that is closed at arrival or that moves the plan past the end time.
+- It checks the opening hours in the local time of each place.
+- It checks road hazards and the weather.
+- When the plan is over time, it removes the stop with the lowest value for each minute it costs. While spare time remains, it adds back the best stops that fit.
+
+**The pad.** Choose the pad from the mode and the traveller:
+- driving: 0.25, the default
+- walking on a relaxed trip: about 0.35. Use more for hills.
+- `0` schedules on Google's raw times.
+- Use a larger pad for difficult routes.
+
+The pad is part of the times of each timeline entry. It is not one block at the end. Each `timeline` stop reports three times:
+- `drive_min`: the leg time with the pad
+- `drive_raw_min`: Google's own estimate
+- `drive_pad_min`: the pad on that leg
+
+The `final_leg` object reports the same three times for the last leg. The plan also reports `drive_pad_pct` and `drive_pad_total_min`. `buffer_min` is the unplanned time that remains in addition to the pads.
+
+**Time zones.** `build` uses the Google Time Zone API.
+- Give `--start` in the local time of the day's start place. Give `--end` in the local time of the day's end place.
+- `build` corrects the time window when the route crosses a time zone.
+- `build` gives the time of each stop in the local time of that stop. Each `timeline` entry has a `tz` field.
+- The plan reports `window_min` (corrected), `buffer_min`, `arrive_tz` and `timezone.note`.
+- If the Time Zone API is not available, `timezone.note` says that all times are in the local time of the start place only. Then correct the times by hand. Add the note to `Notes`.
+
+**Parking (driving only).** For `mode=driving`, `build` routes each stop to its real car park, so the navigation ends in the car park. `providers.find_parking` finds the car park. `build` uses the car park only when it finds one of these two reliable matches:
+- a named official car park within 700 m
+- a nearby general parking place within 350 m
+
+In other cases, `build` keeps the place's own pin. A matched car park shows as a `parking` field on the stop. Add each matched car park to `Notes`.
+
+If `build` prints `"feasible": false` for a day, return STATUS INFEASIBLE with the reason that `build` gave. Never make a plan to replace it.
+
+### 4. Build a day in a fixed order
+Some stops have a fixed time or a fixed position. Examples: a hotel check-in, a service at a set time, a booked table, an `add` line with a target arrival, or an `order` line. For a day with such a stop, do not let `build` choose the stops. The greedy selection of `build` can remove or reorder them. Do these steps:
+
+1. Set the `progress` field of each stop to its position in the order.
+2. Build each segment between two fixed items with the timeline builder:
+
+   ```python
+   import sys, json; sys.path.insert(0, "<skill-dir>/scripts")
+   import plan
+   state = json.load(open("<WORKDIR>/state-day<N>.json"))
+   route, timeline, arrive, total_min, final_leg = plan._build_timeline(
+       <segment start place>, <segment end place>, ordered_stops, "<mode>",
+       start_dt, pad_pct=<pad>)
+   ```
+
+   The start place and the end place are dicts with `lat` and `lng`, for example `state["origin"]`. `start_dt` is a `datetime` in the local time of the start place.
+3. The timeline builder checks the opening hours at arrival only. For each stop, check that the arrival time plus `dwell_min` is before the closing time. When a stop closes too early, move it earlier in the order, or remove it and add it to the plan's `overflow`.
+4. Join the segments and write `$WORKDIR/plan-day<N>.json` with the keys that `build` writes: `feasible`, `mode`, `depart`, `arrive`, `buffer_min`, `drive_pad_pct`, `drive_pad_total_min`, `map_url`, `timeline`, `final_leg`, `overflow` and `hazards`. Remove the `_arrive_dt` key from each timeline entry first. Make `map_url` with `maps_url.build` (step 5). Make `hazards` with `hazards.check(state["base_route"], "YYYY-MM-DD")`.
+
+### 5. Transit legs and map links
+**Transit legs.** For each transit leg, get the real lines and departure times from the Routes API:
+
+```python
+import sys; sys.path.insert(0, "<skill-dir>/scripts")
+import providers
+def loc(p): return {"location": {"latLng": {"latitude": p["lat"], "longitude": p["lng"]}}}
+body = {"origin": loc(<from place>), "destination": loc(<to place>),
+        "travelMode": "TRANSIT", "departureTime": "<YYYY-MM-DDTHH:MM:SSZ in UTC>",
+        "computeAlternativeRoutes": True}
+r = providers._post(providers.ROUTES_URL, body, "routes.legs.steps.transitDetails")
+```
+
+The result gives the lines, the departure times, and the station or bus stop for each transfer. Record each transit leg in `Transit legs`. For each fixed train or bus, find the next service after it, and record it as the backup.
+
+**Map links.** A Google Maps URL takes at most 9 waypoints. When a day has more than 9 stops, split the route into two or more maps at a clean break, for example a town halfway. Do not move the extra stops to `overflow`. Build the URL of each part with `maps_url.build(<part start>, <part end>, <part stops>, "<mode>")`. Always give the full Google Maps URL. Never use a link shortener, because a shortener sends the link through a redirect that Google does not support now.
+
+## Return
+Return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
+
+```
+TRIP-ROUTE
+STATUS: <one of: FEASIBLE, INFEASIBLE, BLOCKED>
+Reason: <why INFEASIBLE or BLOCKED>, or none
+Round: <number>
+Pad: <fraction>
+Days:
+- <day number> | <plan file path> | <number of stops> stops | arrive <HH:MM> <time zone> | buffer <minutes> min | pads <minutes> min
+Map links:
+- <day number> | <part number> | <full Google Maps URL>
+Transit legs:
+- <day number> | <boarding station or bus stop> > <exit station or bus stop> | <line> | depart <HH:MM> | backup <HH:MM>
+Candidates set to 0:
+- <candidate name> | <reason>
+Changes applied:
+- <change line>
+Changes not applied:
+- <change line> | <reason>
+Notes:
+- <a time zone note, a hazard note from build, or a matched car park>
+```
+
+STATUS values:
+- `FEASIBLE`: each day has a plan file with `"feasible": true`.
+- `INFEASIBLE`: `build` returned `"feasible": false` for one or more days. `Reason` gives the day and the reason from `build`.
+- `BLOCKED`: a script stopped with an error, for example a missing API key. `Reason` gives the script's message.
+
+Done when STATUS is FEASIBLE and each day in `Days` has a plan file. Also done when STATUS is INFEASIBLE or BLOCKED and `Reason` is not `none`.
+
+## Notes
+- `optimize.is_open_at` handles Google's code for "always open (24/7)". Google writes this code as one period that opens on day 0 at 00:00 and has no close. If `build` removes outdoor places that are open 24/7 as "closed at arrival", examine that logic first.
+- The road hazard feeds work only for British Columbia (DriveBC) and Alberta (511). In other regions, `hazards.notes` asks for a manual check. trip-check does that check.

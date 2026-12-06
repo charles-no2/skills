@@ -1,6 +1,6 @@
 # Google Maps API Setup — First-Time Guide
 
-One-time setup so the trip-planning skill can route, find scenic places, and
+One-time setup so the trip-route skill can route, find scenic places, and
 read opening hours / ratings. ~10 minutes.
 
 > The key is required. Without it the scripts stop with a setup message.

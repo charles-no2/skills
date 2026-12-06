@@ -77,7 +77,7 @@ The list appears after the intro and before the first day. Each item has a check
      "link": {"label": "ssgreatbritain.org", "url": "https://www.ssgreatbritain.org/"}}
   ]},
   {"group": "Download", "items": [ … ]},
-  {"group": "Confirm", "items": [ … ]},
+  {"group": "Check before the day", "items": [ … ]},
   {"group": "Pack", "items": [ … ]},
   {"group": "Check on the day", "items": [ … ]}
 ]
@@ -114,7 +114,7 @@ The list appears after the intro and before the first day. Each item has a check
 ```
 
 - `mode` is one of walk, bus, train, tram, metro, subway, ferry, coach, drive, taxi, cycle, transit, cable car or flight. It is shown as a small label.
-- `pins` link to every point where the traveller gets on, gets off or changes. The renderer warns when a bus, train, tram, metro, ferry or coach leg has no pins.
+- `pins` link to every point where the traveller boards, exits or transfers. The renderer warns when a bus, train, tram, metro, ferry or coach leg has no pins.
 - `directions` is optional. It adds a route link. Its `mode` is walking, driving, bicycling or transit.
 
 ### stop: a place to spend time

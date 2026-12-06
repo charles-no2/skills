@@ -1,213 +1,155 @@
 ---
 name: trip-planning
-description: Plan a trip within a time window, either a scenic drive between two points or a day or overnight city trip on foot and public transport. First finds how the trip is usually done (sightseeing, shopping, food, nature and so on) and settles the traveller's style, with the companion thought-experiment skill when there is a real choice. Then finds, ranks and fits stops, checks the real opening hours, hazards and the traveller's walking load, and outputs a shareable Google Maps link, a depart/arrive timeline, the stops that did not fit, and a checklist of what to check on the day. The end product is a phone-friendly HTML leaflet, made with the companion trip-leaflet skill. Use when someone gives an origin, a destination or city, a start and end time, and a travel mode, and wants stops researched and scheduled. Needs Python 3 and a Google Maps API key.
-compatibility: Python 3 (standard library only), network access, a GOOGLE_MAPS_API_KEY environment variable, and a web search tool for the reality checks.
+description: Plan a trip in a time window, from the first idea to a phone-friendly leaflet. The trip is a scenic drive between two points, or a city trip of one or more days on foot and public transport. Run the trip skills in order. trip-intent settles the trip and the traveller. trip-route finds and fits the stops. trip-meals picks the meal stops. trip-check checks the plan against the real world. trip-leaflet makes the leaflet. Use when someone gives an origin, a destination or a city, a start and end time and a travel mode, and wants a timed plan. Needs Python 3, a GOOGLE_MAPS_API_KEY and a web search tool.
+compatibility: Python 3 (standard library only), network access, a GOOGLE_MAPS_API_KEY environment variable, and a web search tool. Install trip-intent, trip-route, trip-meals, trip-check, trip-leaflet and thought-experiment in the same skills folder as this skill.
 ---
 
-# Trip Planning
+# Trip planning
 
-This skill turns a rough trip idea into a realistic plan with timed stops. It works for any agent that can run shell commands and search the web.
+Run the trip skills in order, and pass the return block of each skill to the next skill. This skill does almost no work itself. Each stage follows its own skill. Each stage has a "Done when" sentence.
 
-- In this file, `<skill-dir>` means the folder that holds this SKILL.md.
-- Run the scripts with `python3 <skill-dir>/scripts/plan.py …`.
-- Write state files to a working or temp folder, never to the skill folder.
+Terms in this file:
+- `<skill-dir>` is the folder that holds this SKILL.md. The other trip skills are in the same parent folder, for example `../trip-route/SKILL.md`.
+- `$WORKDIR` is the working folder for this trip. Make a new folder for each trip. Never use a skill folder.
+- The **traveller** is the person the trip is for. A **live traveller** is a traveller who can answer questions in this session.
+- A **return block** is the block with fixed keys that each skill returns, for example TRIP-INTENT. "STATUS" in a step means the STATUS of the return block that the step got last.
+- A **change line** is one line in the change format of `trip-route`, for example `drop | Cabot Tower | closed for a roof leak`.
+- The **route round** is the Round that you give to `trip-route`. It is 1 for the first run of `trip-route` and goes up by 1 for each later run.
+- The **check round** is the Round that you give to `trip-check`. It is 1 for the first run of `trip-check`. It goes up by 1 for each later run. It goes back to 1 when the traveller asks for changes in step 5.
+- The **earlier fails** are the FAIL lines in the `Checklist` of each TRIP-CHECK block since the check round was last 1.
 
-## Requirements
-- Export `GOOGLE_MAPS_API_KEY`. Setup is in `references/api_setup.md`. If the key is missing, the scripts stop with a clear message. Pass that message on to the user. Never make up a plan without the key.
-- Python 3 standard library only. Nothing to install.
-- You need a web search tool for step 4b and the checklist. If you have none, give the user a list of the checks you could not do. Never mark them as passed.
+Before step 1, write the seven stages of this run as `not reached`: trip-intent, trip-route, trip-meals, trip-check, Present, trip-leaflet, Report. Mark each stage `done` only when its "Done when" sentence holds. Mark a stage `stopped` when a line in this file sends the run from that stage to step 7. Mark a stage `skipped` when a line in this file skips it.
 
-## Inputs to collect
-Get these before you run anything. Ask for any that are missing:
-- origin
-- destination, or the city for a city trip
-- start time and end time
-- travel mode: driving, walking, cycling or transit
+## Sequence
 
-Also ask, once per trip:
-- **Pace, as two separate dials** (checklist item A1):
-  - **Energy:** how much walking, how early the starts and how much rest. Ask for each trip.
-  - **Dwell style:** many short looks and side quests, or a few long, deep visits. This is usually a stable personal habit. Read it from the saved preferences, and ask only if it is not saved.
+### 1. trip-intent
+Follow the `trip-intent` skill. Give it the trip text. Keep the TRIP-INTENT block that it returns.
 
-  A "relaxed" trip is about energy. It can still have many short stops.
-- **The hard deadline.** For example a return train, a flight or a check-in cut-off.
-- **Where the base is.** The hotel, for an overnight trip.
+Done when TRIP-INTENT has STATUS SETTLED.
 
-**Timezones.** `build` is timezone-aware. It uses the Google Time Zone API.
-- Pass `--start` in the origin's local time and `--end` in the destination's local time.
-- `build` corrects the time budget for any timezone crossing.
-- `build` gives each stop's time in that stop's local time.
-- The plan reports `window_min` (corrected), `buffer_min`, `arrive_tz` and `timezone.note`. Each `timeline` entry has a `tz` field.
-- Show each time with its zone, and mark the leg where the clock jumps.
-- If the Time Zone API is not available, `timezone.note` says that the times are in origin-local time only. Correct them by hand in that case.
+When STATUS is BLOCKED, tell the traveller each input in `Missing`. Mark this stage `stopped` and go to step 7. When the traveller gives the missing inputs later in this session, follow `trip-intent` again with the inputs as `Answers`, and continue from this step.
 
-**Meals.** Plan a meal stop when the trip covers a normal meal time: about 07–09, 12–14 or 18–20.
-- Ask the traveller's meal style once: packed lunch, quick casual or sit-down.
-- The default is quick casual, about 30–35 min.
-- Put the meal where the clock reaches a town with options. Research 1–2 named places.
-- Check that each place fits the time. A popular place with no bookings can have a 45-min queue.
-- If the traveller names a place they like, match its atmosphere, food quality and setting (look at photos and reviews), not its keywords. A café that sells sandwiches is not a match for a lively brunch diner. A casual menu in a room that feels like a pub or a fine-dining restaurant is not a match for a street-food taste.
+### 2. trip-route
+Follow the `trip-route` skill. Give it TRIP-INTENT, `$WORKDIR` and route round 1. Keep the TRIP-ROUTE block that it returns.
 
-## Workflow
+Done when TRIP-ROUTE has STATUS FEASIBLE.
 
-### 1. Understand the trip and the traveller
-Do this before you discover any stops.
+These rules apply each time `trip-route` returns, in this step and in steps 3, 4 and 5:
+- When STATUS is INFEASIBLE, tell the traveller the `Reason` in plain words.
+- When STATUS is BLOCKED, give the traveller the `Reason` exactly as the script wrote it.
+- In both cases, mark the current stage `stopped` and go to step 7. Never make a plan to replace the missing plan.
 
-#### 1a. Read what is saved
-If your environment keeps information between sessions (a memory store, a preferences file or a project notes file), read the traveller's saved tastes from it. Examples: likes waterfalls, avoids crowds, wants short walks, likes slow mornings, explores in short bursts with side quests.
+### 3. trip-meals
+Follow the `trip-meals` skill. Give it TRIP-INTENT and TRIP-ROUTE. Keep the TRIP-MEALS block that it returns.
 
-#### 1b. Find out how this trip is usually done
-Search the web for how people usually travel from the origin to this destination, and what they go there for. Look at both ends:
-- **The destination:** what it is known for, and the usual ways to spend the time there. Typical trip styles: sightseeing and landmarks, history and heritage, food and markets, shopping, nature and outdoors, culture and museums, nightlife and events, seasonal events (for example Christmas markets).
-- **The origin:** what the traveller already has at home. Rank higher what the destination does better or uniquely. Rank lower what the origin already does better.
-  Example: from London, Bristol's general museums rank low, because London's are better. Its harbour, Brunel's ship and Clifton rank high, because London has nothing like them.
-- **How people get there and around:** day trip or overnight, train and walk or car, and anything that needs booking.
+When `Changes` of TRIP-MEALS is not `- none`, follow `trip-route` again. Give it TRIP-INTENT, `$WORKDIR`, the `Changes` of TRIP-MEALS and the next route round. Keep the new TRIP-ROUTE block.
 
-Write the result as 2–5 distinct **trip styles**. For each one, give 2–3 anchor places and what it demands: walking, money, bookings, evening hours.
+When STATUS of TRIP-MEALS is UNCHECKED, add each meal window to `Open items` in step 7.
 
-#### 1c. Settle the trip style
-- **One style clearly dominates, or the traveller already said what they want:** state the style and your reasons in one line. Then go on.
-- **Two or more styles are reasonable:** run the **thought-experiment** skill (`../thought-experiment/SKILL.md`, usually in the same skills folder as this one). Pass it:
-  - **Context:** the origin, the destination, the dates, the deadline, and the styles from step 1b with their anchor places.
-  - **The proposed idea:** your best guess at the mix of styles for this traveller.
-  - **Prior knowledge:** the saved preferences from step 1a. Use them to write better guesses and to pick the first case. Still ask the cases: a taste from an earlier trip can fail on this one. Example: on the Bristol trip, "a relaxing trip" was read as long stays at fewer stops. The traveller wanted low walking with many short stops.
+Done when TRIP-MEALS has a STATUS, and the last TRIP-ROUTE has STATUS FEASIBLE.
 
-  Good gaps to test: the share of each style, the energy for this trip, the evening plans, and the budget. A case such as "Assume Saturday is the harbour and Brunel's ship, and Sunday morning is two hours of shopping in Cabot Circus. Would you accept it?" settles several gaps at once.
-- **No one can answer** (a run with no live user): use the most common style, adjusted by the saved preferences. Mark it as an assumption in the output.
+### 4. trip-check
+Follow the `trip-check` skill. Give it TRIP-INTENT, TRIP-ROUTE, TRIP-MEALS, the check round and the earlier fails. Keep the TRIP-CHECK block that it returns.
 
-If the thought-experiment skill is not installed, ask 1–3 short questions instead. Put a concrete case in each one, with your guess.
+Do the first case in this list that applies:
+1. **STATUS is CHANGES, and the check round is 1 or 2.** Follow `trip-route` again. Give it TRIP-INTENT, `$WORKDIR`, the `Changes` of TRIP-CHECK and the next route round. Then follow `trip-check` again with the next check round.
+2. **STATUS is CHANGES, and the check round is 3.** Add each FAIL item to `Open items` in step 7. Go to step 5.
+3. **STATUS is BLOCKED.** Tell the traveller the `Reason`. Mark this stage `stopped` and go to step 7.
+4. **STATUS is PASS.** Go to step 5.
 
-#### 1d. Turn the result into inputs
-- Turn the settled style into **search queries** for step 2, for example `--query "independent shops" --query "historic harbour"`.
-- Turn the tastes into a map of preference weights, for example `{"waterfall": 1.5, "hiking": 1.3, "museum": 0.6}`. Each weight multiplies a place's value.
-- Set the two pace dials (checklist item A1).
-- If your environment keeps information between sessions, save the new lasting preferences there, including any saved preference an answer overrode. If it does not, tell the user which preferences to note for next time.
-- Keep personal tastes separate from the objective checklist in step 4c.
+Done when TRIP-CHECK has STATUS PASS, or when check round 3 returns STATUS CHANGES.
 
-### 2. Discover
+### 5. Present
+Read each plan file in TRIP-ROUTE `Days`. Show the traveller these items, in this order:
+1. **Map links.** Show each link in TRIP-ROUTE `Map links` as a link that the traveller can click and share.
+2. **Timeline.** Show one table for each day with these columns:
+   - the depart time and the arrive time, in the time zone of each entry (`tz`)
+   - the stop
+   - the location. For driving, give the name of the car park from the `parking` field.
+   - the time at the stop (`dwell_min`)
+   - what to do there
+   - what is necessary before arrival: passes, bookings, fees, the season dates, and the "open on the date" result from TRIP-CHECK `Stops`
+
+   Put each leg in a separate row: from, to, depart time, arrive time and minutes. Show the minutes with the pad, for example "64 min, including an 8 min pad". Take the last leg from `final_leg`. Mark the leg where the clock changes to a different time zone. Include the meal stops as rows.
+3. **Left out.** List each stop in the plan's `overflow`, with the reason.
+4. **Hazards.** Show TRIP-CHECK `Hazards`, and the `weather` and `notes` of the plan's `hazards`.
+5. **Checklist.** Follow item D1 in `references/planning_checklist.md`.
+6. **Check on the day.** Follow item D2.
+7. **Spare time.** State the two types of spare time:
+   - the pads in the legs: `drive_pad_total_min`, at the `Pad` of TRIP-ROUTE
+   - the unplanned `buffer_min`, in addition to the pads
+8. **Assumptions.** List TRIP-INTENT `Assumptions`.
+
+Then ask the traveller to accept the plan, or to ask for changes.
+- When the traveller asks for changes, write the changes as change lines. Follow `trip-route` with TRIP-INTENT, `$WORKDIR`, the change lines and the next route round. Then do step 4 again from check round 1. Then do this step again.
+- When no live traveller exists, take the plan as accepted. Add "accepted with no live traveller" to `Open items` in step 7.
+
+Done when the traveller accepts the plan, or when no live traveller exists.
+
+### 6. trip-leaflet
+Follow the `trip-leaflet` skill (`../trip-leaflet/SKILL.md`). Give it these items:
+- **Each stop:** the times, what to do there, the hours on the date, the cost and the booking, from the plan files and TRIP-CHECK `Stops`.
+- **Each leg:** the mode, the duration, the departure time, the backup departure, and how to pay. For each transit leg, give the station or bus stop where the traveller boards, exits or transfers, from TRIP-ROUTE `Transit legs`. Each of these points becomes a map pin (item D4).
+- **The prep list:** follow item D3.
+- **The side quests:** TRIP-CHECK `Side quests`. They become a "Side quests" note for each day.
+- **The notes:** an "If you run late" note, the plan's `overflow` as "left out", and the sources.
+- **The meals:** TRIP-MEALS `Places`. Each `main` place is a meal stop. Each `backup` place is a note under its meal stop.
+
+Keep the TRIP-LEAFLET block that it returns.
+
+When STATUS is WARNINGS, add each open warning and each FAIL check to `Open items` in step 7. When STATUS is BLOCKED, tell the traveller the `Reason`, mark this stage `stopped` and go to step 7.
+
+When `trip-leaflet` is not installed, mark this stage `skipped`. Tell the traveller that the leaflet needs the `trip-leaflet` skill. The plan from step 5 stays as the end product.
+
+Done when TRIP-LEAFLET has STATUS DONE or WARNINGS.
+
+### 7. Report
+When step 6 is `done`, give the traveller the leaflet path and the advice from step 6 "Deliver" of `trip-leaflet`. When TRIP-INTENT `Preferences to note` is not `none`, give the traveller those preferences. Then write this block at the end of the message.
+
+Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
+
 ```
-python3 <skill-dir>/scripts/plan.py discover --origin "<O>" --destination "<D>" \
-    --mode <mode> --state <workdir>/state.json \
-    [--query "<search text>" ...]
+TRIP-PLANNING
+STATUS: <one of: DONE, STOPPED>
+Stopped at: <stage name>, or none
+Reason: <why STOPPED>, or none
+Stages:
+- <stage number> | <stage name> | <one of: done, skipped, stopped, not reached> | <the STATUS of its last return block, or none>
+Plan files:
+- <day number> | <path>
+Map links:
+- <day number> | <part number> | <full Google Maps URL>
+Leaflet: <path>, or none
+Route rounds: <number>
+Check rounds: <number>
+Open items:
+- <item id, meal window, or leaflet warning> | <one of: FAIL, UNCHECKED, WARNING, NOT ACCEPTED> | <reason>
+Assumptions:
+- <input> | <value used>
 ```
-Each `--query` comes from the trip style (step 1d). Without `--query`, the script uses its default scenic searches: viewpoints, waterfalls, lakes, parks and trails. For a city trip, put the city's name in each query (`"historic harbour Bristol"`). The search only prefers places near the route. It does not exclude far ones: a bare "historic harbour" on a Bristol walk returned Portsmouth Historic Dockyard, about 150 km away. Set far matches to value 0 in step 3.
-This step:
-- turns the origin and destination into coordinates
-- calculates the base route
-- finds candidate stops, with ratings, review counts, opening hours and an estimated time at each stop (`dwell_min`)
 
-It prints the base duration, the distance and the number of candidates.
+STATUS values:
+- `DONE`: no stage is `stopped`.
+- `STOPPED`: one stage is `stopped`. `Stopped at` names it.
 
-### 3. Rank by value
-Open `state.json`. Set the `value` field for each candidate, using your judgement and the preference weights. A higher value means the stop is more worth the time. The default formula is in `references/value_formula.md`.
-- To make the script's fallback scoring use the tastes, add a top-level `"preferences": {...}` map.
-- If you know a better stop length, set `dwell_min`.
+Use `NOT ACCEPTED` for "accepted with no live traveller".
 
-Fix these two problems:
-- **Set `value` to 0 for off-route and wrongly matched candidates.** Text search returns far-away places, duplicates and places with the same name in another region (example: Yellowstone on a BC → Alberta trip). Give them a value of 0.
-  If you do not, the plan can collapse. When the plan is over time, `build` drops the stop with the lowest value. A high-value stop with a long detour then survives while short on-route stops are cut.
-- **Set `dwell_min` from the traveller, not the defaults.** The script's defaults go by place type only. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`: the size of the place and the traveller's dwell style decide the time. For example, a "viewpoint" tagged as a hiking area can get 90 min when it is a 10-min photo stop, and a small arcade is a 5-min look for a short-stop explorer. This is usually what makes room for many quick stops.
+`Open items` also holds each UNCHECKED line in the `Checklist` of the last TRIP-INTENT, TRIP-MEALS and TRIP-CHECK blocks.
 
-### 4. Build the plan
-```
-python3 <skill-dir>/scripts/plan.py build --state <workdir>/state.json \
-    --start "YYYY-MM-DD HH:MM" --end "YYYY-MM-DD HH:MM" \
-    --out <workdir>/plan.json [--drive-pad-pct 0.25]
-```
-What `build` does:
-- Selects the stops that give the most value within the time window.
-- Checks the real route times and the opening hours. It drops stops that are closed at arrival or that push the plan past the end time.
-- Checks road hazards and the weather.
-- Corrects itself. When the plan is over time, it drops the stop with the worst value for its time. While spare time remains, it adds back the best stops that fit.
-- Checks opening hours in each place's local time.
+Done when the block is written.
 
-**Travel padding.**
-- `build` adds `--drive-pad-pct` (default 25%) to every travel leg. This covers slowdowns and short photo stops.
-- The pad is part of each timeline entry's times. It is not one block at the end.
-- Each `timeline` stop reports three times: `drive_min` (with the pad), `drive_raw_min` (Google's own estimate) and `drive_pad_min` (the pad on that leg).
-- The `final_leg` object reports the same times for the last leg to the destination.
-- The plan also reports `drive_pad_pct` and `drive_pad_total_min` (the total pad).
-- `buffer_min` is the remaining unplanned time, on top of the pads.
-- Use a larger pad for difficult routes. For a relaxed walking trip, use about 35%, and more for hills. Use `0` to schedule on Google's raw times.
+## Guardrails
+- Never make a plan without the GOOGLE_MAPS_API_KEY, or when `build` returns `"feasible": false`. Tell the traveller the reason.
+- Never mark a check PASS that you did not do. Without a web search tool, the check stays UNCHECKED and goes in `Open items`.
+- Never answer a question from `trip-intent` or `thought-experiment` yourself. Only the traveller answers.
+- Never shorten a Google Maps link. Always give the full URL.
+- Never publish or upload the leaflet unless the traveller asks. It holds booking details and the hotel name.
+- Write state files, plan files and the leaflet in `$WORKDIR`. Never write them in a skill folder.
 
-### 4a. Multi-day trips and city trips on foot or by transit
-- **Plan one day at a time.** Each day starts and ends at the base, or at the arrival or departure station.
-- **For transit and train times**, query the Routes API with `travelMode: TRANSIT`, a `departureTime`, and the field mask `routes.legs.steps.transitDetails`. This returns the real lines, departure times and the next service after each one. Record a backup departure for every fixed train or bus.
-- **When the order is fixed, do not let `build` choose stops.** Fixed items include a hotel check-in, a service at a set time or a booked table. Greedy selection can drop or reorder them. Use these steps instead:
-  1. Set each stop's `progress` field to its position in the order.
-  2. Build each segment between fixed items with the timeline builder:
-     ```python
-     import sys; sys.path.insert(0, "<skill-dir>/scripts")
-     import plan
-     route, timeline, arrive, total_min, final_leg = plan._build_timeline(
-         origin, dest, ordered_stops, "walking", start_dt, pad_pct=0.35)
-     ```
-  3. Check every segment by hand against opening hours. Use arrival time plus `dwell_min`, because the builder checks hours at arrival only.
+## When not to use
+- The traveller already has a plan and wants only a leaflet: use `trip-leaflet`.
+- The traveller wants only a place to eat on a known route: use `trip-meals`.
+- The traveller wants only a check of an existing plan: use `trip-check`.
 
-### 4b. Check each stop in the real world (required before you present the plan)
-The `discover` data can be out of date. Check each final stop:
-- **Is it open on the trip date?** Search the operator's status page for:
-  - seasonal opening dates: boardwalks, mountain roads and gondolas often open in late June and close in early autumn
-  - temporary closures: maintenance, fire, flood, "closed for 2026", a roof leak
-  - real seasonal hours: Google Places often lists summer hours all year
-
-  Never assume a stop is "usually open by now".
-- **Match hazards to this stop and its arrival time.** A general "Hwy 1 construction" warning is not enough. Check the road authority for timed or full closures on the exact section. For trains, check the operator's engineering works for the date. Add any delay to the travel time.
-- **Protect places with fixed closing times.** Put museums, historic sites and last-ride gondolas early in the day, with margin. Check their hours against a realistic late arrival, not the planned arrival.
-- **Make `dwell` include the real overhead:** parking, the walk in, toilets and time to look around. Keep this realistic. Put extra time into unplanned blocks in the day, not into each stop.
-
-After these checks, change values or stop lengths, then run `build` again.
-
-### 4c. Run the planning checklist (required before you present the plan)
-Open `references/planning_checklist.md` and check every item against the plan.
-- The checklist holds the objective points that apply to any trip. Examples are the walking load, keeping evenings near the base, a rest mid-afternoon, a realistic start on day 2, spare time in the day, a backup for viewpoints, and the meal setting.
-- Mark each item PASS, FIXED or N/A.
-- Fix the plan before you present it, then build it again.
-- When a trip teaches a new objective lesson, add it to the checklist, with the real problem that it prevents.
-
-### 5. Present the output
-Read `plan.json` and present:
-- **O1. Map link.** Show `map_url` as a link the user can click and share.
-  - A Google Maps URL takes at most 9 waypoints. If there are more, split the route into several maps at a clean break, such as a town halfway. Do not move the extra stops to overflow.
-  - Build each part's URL with `maps_url.build(legOrigin, legDest, legStops, mode)`.
-  - Give the full Google Maps URL. Never use a link shortener, because shorteners send the link through a redirect that Google no longer supports.
-  - **Parking (driving only).** For `mode=driving`, `build` routes each stop to its real car park, found by `providers.find_parking`, so navigation ends in the car park. It does this only when the match is reliable:
-    - a named official car park within 700 m, or
-    - a nearby generic parking place within 350 m.
-
-    Otherwise it keeps the place's own pin. Matched car parks appear as a `parking` field on the stop. Show the car park's name in O2, and add any access problems found in 4b.
-- **O2. Timeline table.** Include these columns:
-  - depart and arrive times
-  - the stop
-  - its location
-  - the time at the stop (`dwell_min`)
-  - what to do there
-  - what is needed before arrival: passes, bookings, fees, season dates, and whether it is open on the date (checked, not assumed)
-
-  Put each travel leg in its own row (from → to, depart and arrive times, minutes). Show the minutes with the pad included, for example "64 min, including an 8-min pad". Take the last leg from `final_leg`. Show times in each entry's own zone (`tz`). Include meal stops as rows.
-- **O3. Overflow.** List each stop that did not fit, with the reason it was dropped.
-- **Hazards.** Show `hazards.road_events`, `weather` and any `notes`. Where the region has no hazard feed connected, search the local road authority and the weather forecast.
-- **Checklist.** Give the result of step 4c: the FIXED and flagged items with one line each, then "all other items pass". Then add a **Check on the day** list: viewpoint closures, the weather, transport engineering works, and the backup train or route.
-- **Slack.** State both types of spare time:
-  - the pads already in the travel legs (`drive_pad_total_min`, at `drive_pad_pct`)
-  - the unplanned `buffer_min` on top of the pads
-- If `feasible` is false, state the reason plainly. Never make up a plan.
-
-### 6. Make the trip leaflet (the end product)
-After the user accepts the plan, turn it into a phone-friendly, single-file HTML leaflet with the **trip-leaflet** skill. It is a separate skill, usually installed in the same skills folder as this one (`../trip-leaflet/SKILL.md`). Follow its workflow.
-
-Hand it the following from this plan:
-- **Every stop:** the times, what to do there, the hours on the date, the cost and the booking.
-- **Every travel leg:** the mode, the duration, the departure time and the backup departure, how to pay, and the **named stop or station where the traveller gets on, gets off or changes**. These become map pins.
-- **The prep list (checklist D3):** what to book or buy ahead, what to download, what to confirm, what to pack, and what to check on the day.
-- **The side quests (checklist B8):** the optional nearby places for each unplanned block, with walking times. They become a "Side quests" note.
-- **The notes:** the "If you run late" advice, the overflow list as "left out", and the sources.
-
-If the trip-leaflet skill is not installed, present the plan as markdown (step 5). Tell the user that the leaflet needs the trip-leaflet skill.
-
-## Notes
-- A Google Maps URL takes at most 9 waypoints. Split the route across several maps rather than drop stops.
-- `optimize.is_open_at` handles Google's code for "always open (24/7)". This is a single period that opens on day 0 at 00:00 and has no close. If outdoor spots that are open 24/7 are wrongly dropped as "closed at arrival", check that logic first.
-- The build checks opening hours **at arrival only**. Always check arrival plus `dwell_min` against the closing time.
-- Road hazard feeds are connected only for British Columbia (DriveBC) and Alberta (511). Everywhere else, the plan asks for a manual check: search the local road authority's website.
-- The scoring formula is in `references/value_formula.md`. API setup is in `references/api_setup.md`. The objective checklist is in `references/planning_checklist.md`.
+## Add a lesson
+When a trip teaches a new lesson that applies to every traveller, add it to the checklist of the skill that owns it. `references/planning_checklist.md` shows which skill owns each section.
