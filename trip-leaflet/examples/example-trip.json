@@ -1,0 +1,54 @@
+{
+  "title": "York in a day",
+  "subtitle": "A sample leaflet · walls, minster and the Shambles",
+  "lang": "en-GB",
+  "area_center": {"lat": 53.9600, "lng": -1.0873},
+  "intro": [
+    "This is a short example of the trip.json format. Run the fetch script to add photos and exact map links, then render it.",
+    "York is a walled medieval city. This day walks a stretch of the walls, visits the Minster and ends in the Shambles."
+  ],
+  "key_facts": [
+    {"label": "10:02", "text": "arrive at York station"},
+    {"label": "16:30", "text": "train home"}
+  ],
+  "places": {
+    "walls": {"query": "Bootham Bar, York", "name": "City walls at Bootham Bar"},
+    "minster": {"query": "York Minster", "name": "York Minster"},
+    "shambles": {"query": "The Shambles, York", "name": "The Shambles"}
+  },
+  "prep": [
+    {"group": "Book or buy ahead", "items": [
+      {"text": "**York Minster** entry ticket", "when": "this week", "link": {"label": "yorkminster.org", "url": "https://yorkminster.org/"}}
+    ]},
+    {"group": "Download", "items": [
+      {"text": "**Google Maps offline area** for central York", "when": "day before"}
+    ]},
+    {"group": "Check on the day", "items": [
+      {"text": "The walls are open: they close in icy weather", "when": "morning"},
+      {"text": "Your train home, and the next one as a backup", "when": "afternoon"}
+    ]}
+  ],
+  "days": [
+    {
+      "id": "day", "title": "The day",
+      "maps": [{"label": "Walking map", "origin": "York railway station", "destination": "shambles", "waypoints": ["walls", "minster"], "mode": "walking"}],
+      "items": [
+        {"type": "leg", "time": "10:02", "mode": "train", "text": "Arrive at **York station**.",
+         "pins": [{"label": "York station", "query": "York railway station"}]},
+        {"type": "leg", "time": "10:05", "mode": "walk", "text": "Walk 15 min over Lendal Bridge to Bootham Bar.",
+         "directions": {"from": "York railway station", "to": "walls", "mode": "walking", "label": "Walking route"}},
+        {"type": "stop", "place": "walls", "start": "10:20", "end": "11:10", "kind": "Walk · 50 min",
+         "body": ["Climb the steps at Bootham Bar and walk the walls towards Monk Bar. Look for the view of the Minster over the rooftops."],
+         "facts": [["Cost", "free"], ["Open", "8:00 to dusk"]]},
+        {"type": "leg", "time": "11:10", "mode": "walk", "text": "Walk 5 min down to the Minster."},
+        {"type": "stop", "place": "minster", "start": "11:15", "end": "12:45", "kind": "Cathedral · 90 min",
+         "body": ["One of the largest Gothic cathedrals in northern Europe. The Great East Window is the largest expanse of medieval stained glass in the country."],
+         "facts": [["Tickets", "book online"]],
+         "links": [{"label": "Tickets", "url": "https://yorkminster.org/"}]}
+      ]
+    }
+  ],
+  "notes": [{"id": "late", "title": "If you run late", "items": ["Shorten the walls walk first. The train is the one fixed time."]}],
+  "left_out": [{"name": "National Railway Museum", "why": "worth its own half-day"}],
+  "footer": "Example data only. Check opening hours and prices before you travel."
+}

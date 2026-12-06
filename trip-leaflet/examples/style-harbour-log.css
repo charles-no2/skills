@@ -1,0 +1,76 @@
+/* Ship's log: a presentation style for a harbour or port city.
+   Use with "style_mode": "extend" and "heading_font": "IBM Plex Mono".
+   Every rule is scoped to body[data-style="harbour-log"]. */
+
+body[data-style="harbour-log"] {
+  --bg: light-dark(#f5efe0, #0b1922);
+  --card: light-dark(#fffaf0, #10232f);
+  --ink: light-dark(#1b2a33, #ece5d3);
+  --mute: light-dark(#4b575d, #a9b4b8);
+  --line: light-dark(#cbbd9c, #2b4351);
+  --soft: light-dark(#ece3cc, #163140);
+  --primary: #123b4a;
+  --primary-text: light-dark(#123b4a, #8fd0d8);
+  --accent: light-dark(#8a4b00, #f2b866);
+  --pin: #e0a43a;
+  /* ruled log-book paper */
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px,
+    color-mix(in srgb, var(--line) 55%, transparent) 31px 32px);
+}
+
+/* Headings and times in a typewriter face, like entries in a log */
+body[data-style="harbour-log"] .head h1 { letter-spacing: -0.04em; }
+body[data-style="harbour-log"] .t { font-weight: 600; letter-spacing: -0.03em; }
+body[data-style="harbour-log"] nav { background: color-mix(in srgb, var(--bg) 92%, transparent); }
+body[data-style="harbour-log"] nav a { border-radius: 3px; font-family: var(--heading-font); font-size: 14px; }
+
+/* Day headings sit on a rope rule */
+body[data-style="harbour-log"] .dayhead {
+  border-bottom: 0;
+  padding-bottom: 14px;
+  background: repeating-linear-gradient(-60deg, var(--primary) 0 4px, transparent 4px 8px)
+    bottom / 100% 5px no-repeat;
+}
+
+/* A chart line links the day's stops: legs hang off it as log entries */
+body[data-style="harbour-log"] section ol { counter-reset: stop; position: relative; }
+body[data-style="harbour-log"] li.leg > div {
+  border-left: 0;
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+}
+body[data-style="harbour-log"] .mode {
+  border-radius: 2px;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+body[data-style="harbour-log"] li.leg[data-mode="walk"] .mode { background: transparent; color: var(--primary-text); }
+
+/* Stops are numbered like entries: "No. 3 · Museum ship" */
+body[data-style="harbour-log"] li.stop { counter-increment: stop; }
+body[data-style="harbour-log"] li.stop .kind::before { content: "No. " counter(stop) " · "; }
+body[data-style="harbour-log"] .card {
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 var(--line);
+}
+body[data-style="harbour-log"] figure img { filter: saturate(0.85) contrast(1.05); }
+body[data-style="harbour-log"] .txt h3 { letter-spacing: -0.03em; }
+
+/* Compass-point pins */
+body[data-style="harbour-log"] .pin,
+body[data-style="harbour-log"] .btn { border-radius: 3px; }
+body[data-style="harbour-log"] .pin::before,
+body[data-style="harbour-log"] .btn::before { border-radius: 0; transform: rotate(45deg); }
+body[data-style="harbour-log"] .pin.route::before { transform: none; }
+
+/* To-do list and notes as pages pinned in the log */
+body[data-style="harbour-log"] .box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+body[data-style="harbour-log"] .box h3 { font-size: 20px; text-transform: uppercase; letter-spacing: 0.04em; }
+body[data-style="harbour-log"] .keys li { border-radius: 3px; border-left: 4px solid var(--primary); }
