@@ -1,12 +1,18 @@
 ---
 name: trip-intent
-description: Settle what a trip is and how this traveller wants to do it, before any search for stops. Collect the origin, destination, time window, travel mode, deadline, base, pace and meal style. Then find how people usually do this trip and settle the trip style, with the thought-experiment skill when there is a real choice. Return one TRIP-INTENT block with fixed keys. Use when trip-planning starts a trip, or the user says "trip-intent" or "settle the trip style".
-compatibility: Needs a web search tool for step 3. Without one, the A5 check stays UNCHECKED.
+description: Work out what kind of trip to take and how this traveller wants to do it, before any search for stops. Collect the origin, destination, time window, travel mode, deadline, hotel, pace and meal style. Then find how people usually do this trip and settle the trip style, with the thought-experiment skill when there is a real choice. Use when someone asks "what kind of trip should we do in Bristol", "help me decide how to spend a weekend in York", "settle the trip style" or "trip-intent". The trip-planning skill also runs it as its first stage and gets back a TRIP-INTENT block.
+compatibility: Needs a web search tool for step 3. Without one, the I4 check stays UNCHECKED.
 ---
 
 # Trip intent
 
 Settle the trip and the traveller. Do not search for stops, build routes or write plan files in this skill.
+
+This skill works in two ways:
+- **On its own.** A person wants help to decide what kind of trip to take. Answer them in plain words (see "Answer a person").
+- **As a stage of another skill.** A caller skill, for example `trip-planning`, gives the trip text. Return the TRIP-INTENT block (see "Return a block").
+
+When this skill runs on its own, the origin, the times and the travel mode can be rough, for example "a weekend in York by train from London". Ask for them only when the trip style depends on them.
 
 Terms in this file:
 - `<skill-dir>` is the folder that holds this SKILL.md.
@@ -29,7 +35,7 @@ If the environment keeps no information, write `none` for `Saved preferences`.
 ### 2. Collect the trip inputs
 Find each input in the trip text, the answers or the saved preferences. When an input is still missing and a live traveller exists, ask for it. Ask for all missing inputs in one message.
 
-The trip needs these required inputs. If a required input is missing and no live traveller exists, return STATUS BLOCKED:
+The trip needs these required inputs. If a required input is missing and no live traveller exists, return STATUS BLOCKED. When this skill runs on its own, a rough value is enough, for example "a Saturday in March":
 - the origin
 - the destination, or the city for a city trip
 - the start date and time, in the origin's local time
@@ -53,7 +59,7 @@ Default day windows:
 - In a trip of 2 or more days, the first day starts at the trip start time. The last day ends at the trip end time.
 - All other day starts are 09:30. All other day ends are 21:00, at the base.
 
-Energy and dwell style are two separate settings (checklist item A1). Do not let one setting replace the other. A "relaxed" trip is about energy. A relaxed trip can still have many short stops.
+Energy and dwell style are two separate settings (checklist item I1). Do not let one setting replace the other. A "relaxed" trip is about energy. A relaxed trip can still have many short stops.
 
 ### 3. Find how people usually do this trip
 Search the web for how people usually travel from the origin to the destination, and what they go there for. Examine these three things:
@@ -63,7 +69,7 @@ Search the web for how people usually travel from the origin to the destination,
 
 Write 2–5 different trip styles. For each style, give 2–3 anchor places. An anchor place is a place that shows the style. Also give what the style needs: walking, money, bookings and evening hours.
 
-If you have no web search tool, write the styles from what you know. Then mark checklist item A5 UNCHECKED.
+If you have no web search tool, write the styles from what you know. Then mark checklist item I4 UNCHECKED.
 
 ### 4. Settle the trip style
 Use the first case in this list that applies:
@@ -89,17 +95,27 @@ Never answer a question from the thought-experiment skill yourself. Only the tra
 Keep personal preferences out of the checklists. The checklists apply to every traveller.
 
 ### 6. Run the checklist
-Open `references/checklist.md`. Mark items A1, A2, A3 and A5 with PASS, N/A or UNCHECKED. Give a reason of one line for each item.
+Open `references/checklist.md`. Mark items I1, I2, I3 and I4 with PASS, N/A or UNCHECKED. Give a reason of one line for each item.
 
 ### 7. Save the lasting preferences
 Lasting preferences are the dwell style, the meal examples, and the types of place the traveller likes or avoids. Energy is not a lasting preference, because energy changes for each trip.
 
 If your environment keeps information between sessions, save the new lasting preferences there. Also save each saved preference that an answer replaced.
 
-If the environment keeps no information, write the lasting preferences in `Preferences to note`. The caller tells the traveller to note them for the next trip.
+If the environment keeps no information, write the lasting preferences in `Preferences to note`. Tell the traveller to note them for the next trip, or let the caller skill tell them.
 
-## Return
-Return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
+## Answer a person
+When a person asked for this directly, answer in plain words. Do not show the TRIP-INTENT block, the queries, the weights or checklist ids, unless the person asks for them. Give these parts:
+1. **The trip:** where, when, how the traveller gets around, and the fixed times.
+2. **The trip style** in one or two sentences, with the reason. Example: "A harbour-and-Brunel weekend: the SS Great Britain and the docks on Saturday, Clifton on Sunday morning. London has nothing like them, and its museums beat Bristol's."
+3. **The anchor places**, and the places to skip, each with one line of reason.
+4. **The pace:** the energy, the dwell style and the meal style.
+5. **What I assumed**, and the preferences to note for the next trip.
+
+Then offer the next step: the `trip-planning` skill for a full timed plan and leaflet, or the `trip-route` skill for a timed route only.
+
+## Return a block
+When a caller skill ran this skill, return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
 
 ```
 TRIP-INTENT
@@ -139,7 +155,7 @@ Assumptions:
 - <input> | <value used>
 ```
 
-`Bags first` values (checklist item A3):
+`Bags first` values (checklist item I3):
 - `yes`: the base adds 10 min or less to the route. The traveller leaves the bags at the base first.
 - `no`: the base adds more than 10 min to the route.
 - `n/a`: the trip has no base.

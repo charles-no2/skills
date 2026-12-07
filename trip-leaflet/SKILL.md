@@ -101,7 +101,7 @@ Fix every warning the renderer prints:
 - The page holds booking details and the hotel name. Never publish it or upload it anywhere unless the user asks.
 
 ## Return
-Return this block at the end of your message. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
+When a caller skill, for example `trip-planning`, ran this skill, return this block at the end of your message. When a person asked for the leaflet directly, step 6 "Deliver" is the answer: leave the block out unless the person asks for it. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
 
 ```
 TRIP-LEAFLET

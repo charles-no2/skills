@@ -15,10 +15,10 @@ Terms in this file:
 - A **return block** is the block with fixed keys that each skill returns, for example TRIP-INTENT. "STATUS" in a step means the STATUS of the return block that the step got last.
 - A **change line** is one line in the change format of `trip-route`, for example `drop | Cabot Tower | closed for a roof leak`.
 - The **route round** is the Round that you give to `trip-route`. It is 1 for the first run of `trip-route` and goes up by 1 for each later run.
-- The **check round** is the Round that you give to `trip-check`. It is 1 for the first run of `trip-check`. It goes up by 1 for each later run. It goes back to 1 when the traveller asks for changes in step 5.
+- The **check round** is the Round that you give to `trip-check`. It is 1 for the first run of `trip-check`. It goes up by 1 for each later run. It goes back to 1 when the traveller asks for changes in step 6.
 - The **earlier fails** are the FAIL lines in the `Checklist` of each TRIP-CHECK block since the check round was last 1.
 
-Before step 1, write the seven stages of this run as `not reached`: trip-intent, trip-route, trip-meals, trip-check, Present, trip-leaflet, Report. Mark each stage `done` only when its "Done when" sentence holds. Mark a stage `stopped` when a line in this file sends the run from that stage to step 7. Mark a stage `skipped` when a line in this file skips it.
+Before step 1, write the seven stages of this run as `not reached`: trip-intent, trip-route, trip-meals, trip-check, trip-leaflet, Present, Report. Mark each stage `done` only when its "Done when" sentence holds. Mark a stage `stopped` when a line in this file says to mark it `stopped`. Mark a stage `skipped` when a line in this file skips it.
 
 ## Sequence
 
@@ -59,10 +59,30 @@ Do the first case in this list that applies:
 
 Done when TRIP-CHECK has STATUS PASS, or when check round 3 returns STATUS CHANGES.
 
-### 5. Present
+### 5. trip-leaflet
+Follow the `trip-leaflet` skill (`../trip-leaflet/SKILL.md`). Give it these items:
+- **Each stop:** the times, what to do there, the hours on the date, the cost and the booking, from the plan files and TRIP-CHECK `Stops`.
+- **Each leg:** the mode, the duration, the departure time, the backup departure, and how to pay. For each transit leg, give the station or bus stop where the traveller boards, exits or transfers, from TRIP-ROUTE `Transit legs`. Each of these points becomes a map pin (item P4).
+- **The prep list:** follow item P3.
+- **The side quests:** TRIP-CHECK `Side quests`. They become a "Side quests" note for each day.
+- **The notes:** an "If you run late" note, the plan's `overflow` as "left out", and the sources.
+- **The meals:** TRIP-MEALS `Places`. Each `main` place is a meal stop. Each `backup` place is a note under its meal stop.
+
+Make the leaflet before you ask the traveller to accept the plan. The traveller can then judge the plan from the leaflet on the phone, not only from a table in the chat.
+
+Keep the TRIP-LEAFLET block that it returns.
+
+When STATUS is WARNINGS, add each open warning and each FAIL check to `Open items` in step 7. When STATUS is BLOCKED, tell the traveller the `Reason`, mark this stage `stopped` and go to step 6. The plan that step 6 shows stays as the end product.
+
+When `trip-leaflet` is not installed, mark this stage `skipped`. Tell the traveller that the leaflet needs the `trip-leaflet` skill. The plan that step 6 shows stays as the end product.
+
+Done when TRIP-LEAFLET has STATUS DONE or WARNINGS.
+
+### 6. Present
 Read each plan file in TRIP-ROUTE `Days`. Show the traveller these items, in this order:
-1. **Map links.** Show each link in TRIP-ROUTE `Map links` as a link that the traveller can click and share.
-2. **Timeline.** Show one table for each day with these columns:
+1. **Leaflet.** When step 5 is `done`, give the leaflet path and the advice from step 6 "Deliver" of `trip-leaflet`.
+2. **Map links.** Show each link in TRIP-ROUTE `Map links` as a link that the traveller can click and share.
+3. **Timeline.** Show one table for each day with these columns:
    - the depart time and the arrive time, in the time zone of each entry (`tz`)
    - the stop
    - the location. For driving, give the name of the car park from the `parking` field.
@@ -71,40 +91,23 @@ Read each plan file in TRIP-ROUTE `Days`. Show the traveller these items, in thi
    - what is necessary before arrival: passes, bookings, fees, the season dates, and the "open on the date" result from TRIP-CHECK `Stops`
 
    Put each leg in a separate row: from, to, depart time, arrive time and minutes. Show the minutes with the pad, for example "64 min, including an 8 min pad". Take the last leg from `final_leg`. Mark the leg where the clock changes to a different time zone. Include the meal stops as rows.
-3. **Left out.** List each stop in the plan's `overflow`, with the reason.
-4. **Hazards.** Show TRIP-CHECK `Hazards`, and the `weather` and `notes` of the plan's `hazards`.
-5. **Checklist.** Follow item D1 in `references/planning_checklist.md`.
-6. **Check on the day.** Follow item D2.
-7. **Spare time.** State the two types of spare time:
+4. **Left out.** List each stop in the plan's `overflow`, with the reason.
+5. **Hazards.** Show TRIP-CHECK `Hazards`, and the `weather` and `notes` of the plan's `hazards`.
+6. **Checklist.** Follow item P1 in `references/planning_checklist.md`.
+7. **Check on the day.** Follow item P2.
+8. **Spare time.** State the two types of spare time:
    - the pads in the legs: `drive_pad_total_min`, at the `Pad` of TRIP-ROUTE
    - the unplanned `buffer_min`, in addition to the pads
-8. **Assumptions.** List TRIP-INTENT `Assumptions`.
+9. **Assumptions.** List TRIP-INTENT `Assumptions`.
 
 Then ask the traveller to accept the plan, or to ask for changes.
-- When the traveller asks for changes, write the changes as change lines. Follow `trip-route` with TRIP-INTENT, `$WORKDIR`, the change lines and the next route round. Then do step 4 again from check round 1. Then do this step again.
+- When the traveller asks for changes, write the changes as change lines. Follow `trip-route` with TRIP-INTENT, `$WORKDIR`, the change lines and the next route round. Then do step 4 again from check round 1. Then do step 5 again, so the leaflet shows the changed plan. Then do this step again.
 - When no live traveller exists, take the plan as accepted. Add "accepted with no live traveller" to `Open items` in step 7.
 
 Done when the traveller accepts the plan, or when no live traveller exists.
 
-### 6. trip-leaflet
-Follow the `trip-leaflet` skill (`../trip-leaflet/SKILL.md`). Give it these items:
-- **Each stop:** the times, what to do there, the hours on the date, the cost and the booking, from the plan files and TRIP-CHECK `Stops`.
-- **Each leg:** the mode, the duration, the departure time, the backup departure, and how to pay. For each transit leg, give the station or bus stop where the traveller boards, exits or transfers, from TRIP-ROUTE `Transit legs`. Each of these points becomes a map pin (item D4).
-- **The prep list:** follow item D3.
-- **The side quests:** TRIP-CHECK `Side quests`. They become a "Side quests" note for each day.
-- **The notes:** an "If you run late" note, the plan's `overflow` as "left out", and the sources.
-- **The meals:** TRIP-MEALS `Places`. Each `main` place is a meal stop. Each `backup` place is a note under its meal stop.
-
-Keep the TRIP-LEAFLET block that it returns.
-
-When STATUS is WARNINGS, add each open warning and each FAIL check to `Open items` in step 7. When STATUS is BLOCKED, tell the traveller the `Reason`, mark this stage `stopped` and go to step 7.
-
-When `trip-leaflet` is not installed, mark this stage `skipped`. Tell the traveller that the leaflet needs the `trip-leaflet` skill. The plan from step 5 stays as the end product.
-
-Done when TRIP-LEAFLET has STATUS DONE or WARNINGS.
-
 ### 7. Report
-When step 6 is `done`, give the traveller the leaflet path and the advice from step 6 "Deliver" of `trip-leaflet`. When TRIP-INTENT `Preferences to note` is not `none`, give the traveller those preferences. Then write this block at the end of the message.
+When step 5 is `done`, give the traveller the leaflet path again, and the advice from step 6 "Deliver" of `trip-leaflet`. When TRIP-INTENT `Preferences to note` is not `none`, give the traveller those preferences. Then write this block at the end of the message.
 
 Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
 
@@ -152,4 +155,4 @@ Done when the block is written.
 - The traveller wants only a check of an existing plan: use `trip-check`.
 
 ## Add a lesson
-When a trip teaches a new lesson that applies to every traveller, add it to the checklist of the skill that owns it. `references/planning_checklist.md` shows which skill owns each section.
+When a trip teaches a new lesson that applies to every traveller, add it to the checklist of the skill whose stage it belongs to, with the next free id of that checklist: `trip-intent` for the trip, the traveller and the deadline, `trip-meals` for meals, `trip-check` for the stops and the shape of each day, and `references/planning_checklist.md` for what this skill shows and the leaflet.

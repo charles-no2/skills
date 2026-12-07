@@ -39,12 +39,12 @@ lake 40, waterfall/natural_feature 30, viewpoint/lookout 15. Default 30.
 Override `dwell_min` per candidate in the state file when you know better.
 
 These defaults go by place type only. They know nothing about the traveller
-or the size of the place. In step 2 of `trip-route`, replace them with the table below.
+or the size of the place. In step 2 of this skill, replace them with the table below.
 
 ## Dwell by place size and dwell style
 
 Time at a stop is personal. Set it from the traveller's dwell style
-(checklist item A1 in `trip-intent`) and the size of the place, not from its type alone.
+and the size of the place, not from its type alone.
 Include the walk in, toilets and queues.
 
 | Place size | Examples | Short-stop explorer | Deep visitor |
@@ -62,7 +62,7 @@ If you do not know the dwell style, use the short-stop column and leave
 larger unplanned blocks.
 
 For a short-stop explorer, put the time this saves into unplanned blocks
-and a side-quest list (checklist items B5 and B8 in `trip-check`), not into more fixed stops.
+and a list of side quests near the route, not into more fixed stops.
 
 ## Two ways to tune
 

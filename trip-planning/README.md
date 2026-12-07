@@ -8,10 +8,12 @@ This skill runs the other trip skills in order and passes the return block of ea
 2. `trip-route` finds candidate stops, ranks them and fits them into the time window. It writes one plan file for each day.
 3. `trip-meals` picks a named place for each meal window.
 4. `trip-check` checks each stop against real opening dates, hours and hazards, and checks the shape of each day. Failed items go back to `trip-route` as change lines, for up to 3 rounds.
-5. The plan goes to the traveller to accept.
-6. `trip-leaflet` makes the end product: a phone-friendly HTML leaflet.
+5. `trip-leaflet` makes the end product: a phone-friendly HTML leaflet.
+6. The plan and the leaflet go to the traveller to accept. Changes go back to `trip-route`, then `trip-check` and `trip-leaflet` run again.
 
-Each skill returns one block with fixed keys, for example `TRIP-INTENT` or `TRIP-ROUTE`. The block format is in the `## Return` section of each skill.
+Each skill returns one block with fixed keys, for example `TRIP-INTENT` or `TRIP-ROUTE`. The block format is in the `## Return a block` section of each skill (`## Return` in `trip-leaflet`).
+
+Each of these skills also works on its own. A person can ask `trip-check` to check an itinerary they wrote, or `trip-meals` to find lunch on a route, and get a plain answer with no block.
 
 The skills use the open Agent Skills layout: a `SKILL.md` file with `name` and `description` frontmatter, plus `scripts/` and `references/` folders.
 
@@ -30,4 +32,4 @@ If the agent has no skill support, tell the agent to read `SKILL.md` and follow 
 ## Files
 
 - `SKILL.md`: the sequence of stages, the guardrails and the final report.
-- `references/planning_checklist.md`: the output checks (section D), and a table that shows which skill owns each other section of the checklist.
+- `references/planning_checklist.md`: the output checks, P1–P4. Each other trip skill keeps its own checklist with its own ids: I in `trip-intent`, M in `trip-meals` and C in `trip-check`.

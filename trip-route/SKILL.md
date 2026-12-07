@@ -1,12 +1,16 @@
 ---
 name: trip-route
-description: Find, rank and fit stops into the time window of a settled trip. Use the Google Maps planner scripts, and write one plan file for each day. Handles driving, walking, cycling and transit, time zones, travel padding, trips of more than one day, and stops in a fixed order. Return one TRIP-ROUTE block with fixed keys. Use when trip-planning has a TRIP-INTENT block, when trip-meals, trip-check or the traveller sends changes to a plan, or when the user says "trip-route". Needs Python 3 and a GOOGLE_MAPS_API_KEY.
+description: Build a timed route with stops for a trip in a time window, with Google Maps. Find places along the way or in a city, rank them, and fit them into the time with real travel times and opening hours. Write one plan file for each day, with Google Maps links. Handles driving, walking, cycling and transit, time zones, travel padding, trips of more than one day, and stops in a fixed order. Use when someone gives an origin, a destination or a city, a start and end time and a travel mode, and wants a timed route, for example "plan a scenic drive from Vancouver to Banff on Saturday 08:00–20:00", or says "trip-route". Also use to change a route that this skill built ("drop the museum", "start at 10:00"). The trip-planning skill also runs it as a stage and gets back a TRIP-ROUTE block. Needs Python 3 and a GOOGLE_MAPS_API_KEY.
 compatibility: Python 3 (standard library only), network access, and a GOOGLE_MAPS_API_KEY environment variable.
 ---
 
 # Trip route
 
-Turn a settled trip into timed plan files. This skill does not ask the traveller questions. It does not search the web for opening dates or closures. The trip-check skill does those checks.
+Turn a trip into timed plan files. This skill does not search the web for opening dates or closures. The `trip-check` skill does those checks.
+
+This skill works in two ways:
+- **On its own.** A person gives the trip in their own words. Answer them in plain words (see "Answer a person").
+- **As a stage of another skill.** A caller skill, for example `trip-planning`, gives a TRIP-INTENT block. Do not ask the traveller questions. Return the TRIP-ROUTE block (see "Return a block").
 
 Terms in this file:
 - `<skill-dir>` is the folder that holds this SKILL.md.
@@ -15,7 +19,7 @@ Terms in this file:
 - `dwell_min` is the time at a stop, in minutes.
 - The **pad** is extra travel time that `build` adds to each leg, as a fraction of the leg. For example, 0.25 adds 25%.
 - A **5-minute mark** is a clock time whose minutes are a multiple of 5, for example 13:45. 13:42 is not on a mark.
-- A **fixed time** is a time that the plan cannot move: a train or bus departure, a booked slot, a service, or the trip start that TRIP-INTENT gives.
+- A **fixed time** is a time that the plan cannot move: a train or bus departure, a booked slot, a service, or the trip start.
 
 ## Times on 5-minute marks
 Each planned time is on a 5-minute mark. A time such as 13:42 looks exact, and an exact timetable is usually too tight.
@@ -29,10 +33,30 @@ Each planned time is on a 5-minute mark. A time such as 13:42 looks exact, and a
 - Python 3 standard library only. You do not need to install anything.
 
 ## Input
-- **TRIP-INTENT:** the block from the trip-intent skill.
-- **$WORKDIR**
-- **Round:** 1 for the first build. Add 1 for each later build.
-- **Changes** (optional): change lines from trip-meals, trip-check or the traveller. Each change line has one of the formats below. The fields use ` | ` between them.
+This skill needs the items in this table. Take each item from the TRIP-INTENT block when a caller skill gave one. Otherwise take it from what the person wrote, then from the traveller's saved preferences when your environment keeps information between sessions, then from the default.
+
+| Item | From TRIP-INTENT | Default |
+|---|---|---|
+| Origin | `Origin` | required |
+| Destination, or the city for a city trip | `Destination` | required |
+| Start and end date and time | `Start`, `End` | required |
+| Travel mode: driving, walking, cycling or transit | `Mode` | required |
+| Days: the date, the start and end time, and the start and end place of each day | `Days` | One day for a one-day trip. For more days: the first day starts at the trip start, the last day ends at the trip end, and the other days run 09:30–21:00 from and to the hotel. |
+| Hotel, for an overnight trip | `Base` | none |
+| Dwell style: `short-stop` (many short looks) or `deep` (a few long visits) | `Dwell style` | short-stop |
+| Queries: what to search for | `Queries` | Write 1–4 queries from what the person asked for, for example `historic harbour Bristol`. When the person named nothing, give none for a drive. For a city trip, use `top sights <city>`. |
+| Weights: a JSON map from a keyword to a multiplier | `Weights` | Make one from what the person likes or avoids, or `{}`. |
+| Skip: places the traveller must not visit | `Skip` | the places the person said no to, or none |
+| Fixed times: trains, bookings, check-ins | `Deadline`, `Base` | the ones the person gave, or none |
+
+When a required item is missing and the person can answer in this session, ask for all missing items in one message. When no one can answer, return STATUS BLOCKED and name the missing items in `Reason`.
+
+When a person on their own wants help with the trip style first, for example "what is worth doing in Bristol?", use the `trip-intent` skill before this skill.
+
+The other inputs:
+- **$WORKDIR.** A caller skill gives it. On its own, make a new folder for the trip, for example `./trip-bristol-2026-12-12`, and tell the person where it is.
+- **Round:** 1 for the first build. Add 1 for each later build. On its own, use 1 for a new trip, and the next number when the person asks for changes to a route in the same `$WORKDIR`.
+- **Changes** (optional): change lines from `trip-meals`, `trip-check` or the traveller. When a person asks for a change in their own words, write it as a change line. Each change line has one of the formats below. The fields use ` | ` between them.
 
 | Change line | What it does |
 |---|---|
@@ -51,7 +75,7 @@ The state files keep each `value`, `dwell`, `drop` and `add` change for later ro
 ## Steps
 
 ### 1. Discover
-Plan one day at a time. Use the `Days` list of TRIP-INTENT. Each line of `Days` gives the start place and the end place of the day. A trip of one day has one line. For each day, run:
+Plan one day at a time. Use the days from "Input". Each line of `Days` gives the start place and the end place of the day. A trip of one day has one line. For each day, run:
 
 ```
 python3 <skill-dir>/scripts/plan.py discover --origin "<day start place>" \
@@ -60,7 +84,7 @@ python3 <skill-dir>/scripts/plan.py discover --origin "<day start place>" \
     --query "<query>" [--query "<query>" ...]
 ```
 
-Give each query from the `Queries` list of TRIP-INTENT. When `Queries` is `- none`, give no `--query`. Then the script uses its default scenic searches: viewpoints, waterfalls, lakes, parks and trails.
+Give each query from "Input". When there is no query, give no `--query`. Then the script uses its default scenic searches: viewpoints, waterfalls, lakes, parks and trails.
 
 This step does these three things:
 - It turns the start and end places into coordinates.
@@ -72,17 +96,17 @@ It prints the base duration, the distance and the number of candidates.
 **A round trip.** When the day ends within 200 m of its start, for example a day out from home, the base route is the start point only. Its duration is 0. `discover` searches around the start point, and `detour_km` is the distance from the start. `progress` is the compass bearing from the start, so `build` puts the stops in one loop around the start. The loop goes clockwise, and the opening hours can need the other direction. Example: a loop from Kilburn reached Hyde Park Winter Wonderland at 09:55, before it opened at 10:00, and `build` removed it. When the direction is wrong, give an `order` line and build the day with step 4.
 
 ### 2. Rank
-Open each state file. Add a top-level `"preferences"` key with the `Weights` map of TRIP-INTENT. The fallback scoring of the script then uses the weights. In round 1, do these steps for each candidate. In later rounds, do not do these steps again, because they can undo earlier change lines. Apply only the change lines.
+Open each state file. Add a top-level `"preferences"` key with the weights from "Input". The fallback scoring of the script then uses the weights. In round 1, do these steps for each candidate. In later rounds, do not do these steps again, because they can undo earlier change lines. Apply only the change lines.
 
 1. **Set `value`.** Use your judgement and the weights. A higher value means the stop is worth more of the traveller's time. The default formula is in `references/value_formula.md`.
 2. **Set `value` to 0 for each wrong candidate.** Text search prefers places near the route, but it also returns places far away. Set the value to 0 for these candidates:
    - a place far from the route. The `detour_km` field gives the distance from the route in km. Example: the query "historic harbour" on a Bristol walk returned Portsmouth Historic Dockyard, about 150 km away.
    - a duplicate of another candidate
    - a place with the same name in another region. Example: Yellowstone on a trip from British Columbia to Alberta.
-   - each place in the `Skip` list of TRIP-INTENT
+   - each place in the skip list from "Input"
 
    Never skip this step. When the plan is over time, `build` removes the stop with the lowest value for each minute it costs. A far stop with a high value can stay in the plan while `build` removes short stops on the route.
-3. **Set `dwell_min` from the traveller.** Use a multiple of 5. Do not keep the script defaults, because they use only the place type. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`. The size of the place and the `Dwell style` of TRIP-INTENT give the time. Examples: the script can give 90 min to a "viewpoint" tagged as a hiking area, when the viewpoint is a 10 min photo stop. A small arcade is a 5 min look for a short-stop traveller. This step usually makes room for many short stops.
+3. **Set `dwell_min` from the traveller.** Use a multiple of 5. Do not keep the script defaults, because they use only the place type. Use the table "Dwell by place size and dwell style" in `references/value_formula.md`. The size of the place and the dwell style give the time. Examples: the script can give 90 min to a "viewpoint" tagged as a hiking area, when the viewpoint is a 10 min photo stop. A small arcade is a 5 min look for a short-stop traveller. This step usually makes room for many short stops.
 4. **Include the real overhead in `dwell_min`:** parking, the walk in, toilets and queues. Do not add spare time to each stop. Spare time goes into unplanned blocks in the day.
 
 Then apply each change line from `Changes`:
@@ -193,8 +217,20 @@ The result gives the lines, the departure times, and the station or bus stop for
 
 **Map links.** A Google Maps URL takes at most 9 waypoints. When a day has more than 9 stops, split the route into two or more maps at a clean break, for example a town halfway. Do not move the extra stops to `overflow`. Build the URL of each part with `maps_url.build(<part start>, <part end>, <part stops>, "<mode>")`. For `mode=transit`, Google Maps ignores the waypoints, so one link with stops shows a direct trip that skips them. Give one link for each leg: `maps_url.build_legs(<day start>, <day end>, <ordered stops>, "transit")` returns them in order. Each leg is one part. Always give the full Google Maps URL. Never use a link shortener, because a shortener sends the link through a redirect that Google does not support now.
 
-## Return
-Return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
+## Answer a person
+When a person asked for this directly, answer in plain words. Do not show the TRIP-ROUTE block or change lines, unless the person asks for them. Read each plan file, and give these parts, in this order:
+1. **Map links.** Each link in full, as a link that the person can click and share.
+2. **Timeline.** One table for each day: the depart and arrive times in local time, the stop, the time at the stop, and what to do there. Put each leg in its own row with the minutes and the pad, for example "64 min, including an 8 min pad". For transit legs, give the line, the station or bus stop, and the backup departure.
+3. **Left out.** Each stop in the plan's `overflow`, with the reason.
+4. **Spare time.** The pads in the legs, and the unplanned time in addition to them.
+5. **Notes.** Time zone changes, car parks and the road hazards from `build`.
+6. **What this route did not check.** Say that it did not check opening dates, seasonal closures, roadworks or meals. Offer the `trip-check` skill and the `trip-meals` skill for them, and the `trip-leaflet` skill for a phone-friendly page.
+7. **The plan files**, with their paths.
+
+When the STATUS is INFEASIBLE, say why in plain words, and say what would make it fit: a longer window, fewer stops or a faster mode. When the STATUS is BLOCKED, give the reason exactly as the script wrote it.
+
+## Return a block
+When a caller skill ran this skill, return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.
 
 ```
 TRIP-ROUTE

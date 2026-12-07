@@ -4,11 +4,11 @@ Agent skills that work with any coding agent that can read a `SKILL.md` file and
 
 | Skill | What it does |
 |---|---|
-| [`trip-planning`](trip-planning/) | Plans a scenic drive or a city trip of one or more days in a time window. It runs the trip skills below in order, from the first idea to the leaflet. |
+| [`trip-planning`](trip-planning/) | Plans a scenic drive or a city trip of one or more days in a time window. It runs the trip skills below in order, from the first idea to the leaflet. Each of those skills also works on its own. |
 | [`trip-intent`](trip-intent/) | Settles the trip and the traveller: the inputs, the pace and the trip style. |
 | [`trip-route`](trip-route/) | Finds, ranks and fits stops into the time window with Google Maps, and writes one plan file for each day. Needs Python 3 and a Google Maps API key. |
-| [`trip-meals`](trip-meals/) | Picks a named place for each meal window that the plan covers. |
-| [`trip-check`](trip-check/) | Checks a plan against real opening dates, hours and hazards, and checks the shape of each day. |
+| [`trip-meals`](trip-meals/) | Picks named places to eat for each meal window of a trip or a route, from a plan in any form. |
+| [`trip-check`](trip-check/) | Checks a plan in any form against real opening dates, hours and hazards, and checks the shape of each day. |
 | [`trip-leaflet`](trip-leaflet/) | Turns a finished plan into one phone-friendly HTML page. The content is fixed: a to-do list, a timetable, and map links for every stop and bus stop. The presentation is designed for the place. |
 | [`thought-experiment`](thought-experiment/) | Finds what someone actually wants by asking whether they would accept concrete cases, one question at a time. `trip-intent` uses it to settle the trip style. |
 

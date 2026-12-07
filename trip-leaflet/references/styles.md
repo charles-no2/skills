@@ -84,7 +84,7 @@ The renderer cannot check all of these. Check them in the screenshots (SKILL.md 
 
 ## Choosing a style
 
-Start from what the place is known for and how this trip is done: the trip style from the trip-intent skill, if it was used. Then pick one strong idea and carry it through the timeline, the cards and the to-do list. Three small ideas fighting each other look worse than one carried through.
+Start from what the place is known for and how this trip is done: the trip style, if one was settled. Then pick one strong idea and carry it through the timeline, the cards and the to-do list. Three small ideas fighting each other look worse than one carried through.
 
 Starting points: mix them, or invent a new one.
 
