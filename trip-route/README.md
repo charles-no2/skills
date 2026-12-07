@@ -2,7 +2,7 @@
 
 An agent skill that turns a settled trip into timed plan files, one for each day. It finds candidate stops with Google Maps, ranks them, and fits them into the time window. It checks real route times, opening hours, time zones and road hazards.
 
-It works on its own: give it an origin, a destination or a city, a time window and a travel mode, and it returns map links and a timetable for each day. `trip-planning` also runs this skill after `trip-intent`, and again with change lines from `trip-meals`, `trip-check` or the traveller.
+It works on its own. Give it an origin, a destination or a city, a time window and a travel mode. It returns map links and a timetable for each day. `trip-planning` also runs this skill after `trip-intent`. It runs this skill again with change lines from `trip-meals`, `trip-check` or the traveller.
 
 ## Requirements
 

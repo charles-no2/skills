@@ -15,7 +15,7 @@ Terms in this file:
 - A **return block** is the block with fixed keys that each skill returns, for example TRIP-INTENT. "STATUS" in a step means the STATUS of the return block that the step got last.
 - A **change line** is one line in the change format of `trip-route`, for example `drop | Cabot Tower | closed for a roof leak`.
 - The **route round** is the Round that you give to `trip-route`. It is 1 for the first run of `trip-route` and goes up by 1 for each later run.
-- The **check round** is the Round that you give to `trip-check`. It is 1 for the first run of `trip-check`. It goes up by 1 for each later run. It goes back to 1 when the traveller asks for changes in step 6.
+- The **check round** is the Round that you give to `trip-check`. It is 1 for the first run of `trip-check`. Add 1 for each later run. The check round is 1 again when the traveller asks for changes in step 6.
 - The **earlier fails** are the FAIL lines in the `Checklist` of each TRIP-CHECK block since the check round was last 1.
 
 Before step 1, write the seven stages of this run as `not reached`: trip-intent, trip-route, trip-meals, trip-check, trip-leaflet, Present, Report. Mark each stage `done` only when its "Done when" sentence holds. Mark a stage `stopped` when a line in this file says to mark it `stopped`. Mark a stage `skipped` when a line in this file skips it.
@@ -155,4 +155,8 @@ Done when the block is written.
 - The traveller wants only a check of an existing plan: use `trip-check`.
 
 ## Add a lesson
-When a trip teaches a new lesson that applies to every traveller, add it to the checklist of the skill whose stage it belongs to, with the next free id of that checklist: `trip-intent` for the trip, the traveller and the deadline, `trip-meals` for meals, `trip-check` for the stops and the shape of each day, and `references/planning_checklist.md` for what this skill shows and the leaflet.
+When a trip teaches a new lesson that applies to every traveller, add the lesson to one checklist. Give it the next free id of that checklist. Use the checklist of the stage that the lesson belongs to:
+- the trip, the traveller and the deadline: `trip-intent`
+- meals: `trip-meals`
+- the stops and the shape of each day: `trip-check`
+- what this skill shows, and the leaflet: `references/planning_checklist.md`

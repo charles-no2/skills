@@ -1,6 +1,6 @@
 ---
 name: trip-route
-description: Build a timed route with stops for a trip in a time window, with Google Maps. Find places along the way or in a city, rank them, and fit them into the time with real travel times and opening hours. Write one plan file for each day, with Google Maps links. Handles driving, walking, cycling and transit, time zones, travel padding, trips of more than one day, and stops in a fixed order. Use when someone gives an origin, a destination or a city, a start and end time and a travel mode, and wants a timed route, for example "plan a scenic drive from Vancouver to Banff on Saturday 08:00–20:00", or says "trip-route". Also use to change a route that this skill built ("drop the museum", "start at 10:00"). The trip-planning skill also runs it as a stage and gets back a TRIP-ROUTE block. Needs Python 3 and a GOOGLE_MAPS_API_KEY.
+description: Build a timed route with stops for a trip in a time window, with Google Maps. Find places along the way or in a city, and rank them. Fit them into the time with real travel times and opening hours. Write one plan file for each day, with Google Maps links. Handles driving, walking, cycling and transit, time zones, travel padding, trips of more than one day, and stops in a fixed order. Use when someone gives an origin, a destination or a city, a start and end time and a travel mode, and wants a timed route. Example: "plan a scenic drive from Vancouver to Banff on Saturday 08:00–20:00". Also use for "trip-route", or to change a route that this skill built ("drop the museum", "start at 10:00"). The trip-planning skill also runs this skill as a stage, and receives a TRIP-ROUTE block. Needs Python 3 and a GOOGLE_MAPS_API_KEY.
 compatibility: Python 3 (standard library only), network access, and a GOOGLE_MAPS_API_KEY environment variable.
 ---
 
@@ -13,6 +13,7 @@ This skill works in two ways:
 - **As a stage of another skill.** A caller skill, for example `trip-planning`, gives a TRIP-INTENT block. Do not ask the traveller questions. Return the TRIP-ROUTE block (see "Return a block").
 
 Terms in this file:
+- The **person** is the human who asked for this skill in this session. The person is often the traveller, but not always.
 - `<skill-dir>` is the folder that holds this SKILL.md.
 - `$WORKDIR` is the working folder for this trip. Write all state files and plan files there. Never write them in the skill folder.
 - A **candidate** is a place that `discover` found. A **stop** is a candidate that the plan keeps. A **leg** is the travel between two points.
@@ -41,7 +42,7 @@ This skill needs the items in this table. Take each item from the TRIP-INTENT bl
 | Destination, or the city for a city trip | `Destination` | required |
 | Start and end date and time | `Start`, `End` | required |
 | Travel mode: driving, walking, cycling or transit | `Mode` | required |
-| Days: the date, the start and end time, and the start and end place of each day | `Days` | One day for a one-day trip. For more days: the first day starts at the trip start, the last day ends at the trip end, and the other days run 09:30–21:00 from and to the hotel. |
+| Days: the date, the start and end time, and the start and end place of each day | `Days` | One day for a one-day trip. For more days: the first day starts at the trip start. The last day ends at the trip end. The other days run 09:30–21:00, from the hotel and back to the hotel. |
 | Hotel, for an overnight trip | `Base` | none |
 | Dwell style: `short-stop` (many short looks) or `deep` (a few long visits) | `Dwell style` | short-stop |
 | Queries: what to search for | `Queries` | Write 1–4 queries from what the person asked for, for example `historic harbour Bristol`. When the person named nothing, give none for a drive. For a city trip, use `top sights <city>`. |
@@ -51,7 +52,7 @@ This skill needs the items in this table. Take each item from the TRIP-INTENT bl
 
 When a required item is missing and the person can answer in this session, ask for all missing items in one message. When no one can answer, return STATUS BLOCKED and name the missing items in `Reason`.
 
-When a person on their own wants help with the trip style first, for example "what is worth doing in Bristol?", use the `trip-intent` skill before this skill.
+When a person wants help to choose the trip style first, use the `trip-intent` skill before this skill. Example: "what is worth doing in Bristol?"
 
 The other inputs:
 - **$WORKDIR.** A caller skill gives it. On its own, make a new folder for the trip, for example `./trip-bristol-2026-12-12`, and tell the person where it is.
@@ -227,7 +228,7 @@ When a person asked for this directly, answer in plain words. Do not show the TR
 6. **What this route did not check.** Say that it did not check opening dates, seasonal closures, roadworks or meals. Offer the `trip-check` skill and the `trip-meals` skill for them, and the `trip-leaflet` skill for a phone-friendly page.
 7. **The plan files**, with their paths.
 
-When the STATUS is INFEASIBLE, say why in plain words, and say what would make it fit: a longer window, fewer stops or a faster mode. When the STATUS is BLOCKED, give the reason exactly as the script wrote it.
+When the STATUS is INFEASIBLE, say why in plain words. Then say which change would make the plan fit: a longer window, fewer stops or a faster mode. When the STATUS is BLOCKED, give the reason exactly as the script wrote it.
 
 ## Return a block
 When a caller skill ran this skill, return this block and nothing else. Write every key in this order. Write `none` for an empty value, and `- none` for an empty list. Do not add keys. Each list item uses ` | ` between its fields. `<one of: X, Y>` means: write exactly one of the listed values.

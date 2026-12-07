@@ -1,6 +1,6 @@
 ---
 name: trip-intent
-description: Work out what kind of trip to take and how this traveller wants to do it, before any search for stops. Collect the origin, destination, time window, travel mode, deadline, hotel, pace and meal style. Then find how people usually do this trip and settle the trip style, with the thought-experiment skill when there is a real choice. Use when someone asks "what kind of trip should we do in Bristol", "help me decide how to spend a weekend in York", "settle the trip style" or "trip-intent". The trip-planning skill also runs it as its first stage and gets back a TRIP-INTENT block.
+description: Decide what kind of trip to take, and how this traveller wants to do it. Do this before any search for stops. Collect the origin, destination, time window, travel mode, deadline, hotel, pace and meal style. Then find how people usually do this trip. Settle the trip style, with the thought-experiment skill when there is a real choice. Use when someone asks "what kind of trip should we do in Bristol" or "help me decide how to spend a weekend in York". Also use for "settle the trip style" or "trip-intent". The trip-planning skill also runs this skill as its first stage, and receives a TRIP-INTENT block.
 compatibility: Needs a web search tool for step 3. Without one, the I4 check stays UNCHECKED.
 ---
 
@@ -12,11 +12,12 @@ This skill works in two ways:
 - **On its own.** A person wants help to decide what kind of trip to take. Answer them in plain words (see "Answer a person").
 - **As a stage of another skill.** A caller skill, for example `trip-planning`, gives the trip text. Return the TRIP-INTENT block (see "Return a block").
 
-When this skill runs on its own, the origin, the times and the travel mode can be rough, for example "a weekend in York by train from London". Ask for them only when the trip style depends on them.
+When this skill runs on its own, the origin, the times and the travel mode can be rough. Example: "a weekend in York by train from London". Ask for them only when the trip style depends on them.
 
 Terms in this file:
 - `<skill-dir>` is the folder that holds this SKILL.md.
 - The **traveller** is the person the trip is for. Ask the traveller, or the person who speaks for the traveller.
+- The **person** is the human who asked for this skill in this session. The person is often the traveller, but not always.
 - A **live traveller** is a person who can answer questions in this session. A CI job, a scheduled job, or a caller that says "no one can answer" has no live traveller.
 - **Energy** is how much walking, how early the starts and how much rest the traveller wants on this trip.
 - **Dwell style** is how the traveller spends time at a place. `short-stop` means many short looks and side quests. `deep` means a few long visits.
@@ -35,7 +36,9 @@ If the environment keeps no information, write `none` for `Saved preferences`.
 ### 2. Collect the trip inputs
 Find each input in the trip text, the answers or the saved preferences. When an input is still missing and a live traveller exists, ask for it. Ask for all missing inputs in one message.
 
-The trip needs these required inputs. If a required input is missing and no live traveller exists, return STATUS BLOCKED. When this skill runs on its own, a rough value is enough, for example "a Saturday in March":
+The trip needs the required inputs in the list below. If a required input is missing and no live traveller exists, return STATUS BLOCKED. When this skill runs on its own, a rough value is enough. Example: "a Saturday in March".
+
+The required inputs:
 - the origin
 - the destination, or the city for a city trip
 - the start date and time, in the origin's local time

@@ -1,6 +1,6 @@
 ---
 name: trip-check
-description: Check a trip plan against the real world and against the shape of each day. Check opening dates, seasonal hours, closing times, hazards, tickets, walking load, rest, spare time and side quests, and say what to change. Works on a plan in any form, for example a pasted itinerary, a spreadsheet or a plan file. Use when someone asks "is this plan realistic", "check my itinerary", "check this trip plan" or "trip-check". The trip-planning skill also runs it as a stage and gets back a TRIP-CHECK block with change lines for trip-route.
+description: Check a trip plan against the real world and against the shape of each day. Check opening dates, seasonal hours, closing times, hazards, tickets, walking load, rest, spare time and side quests, and say what to change. Works on a plan in any form, for example a pasted itinerary, a spreadsheet or a plan file. Use when someone asks "is this plan realistic", "check my itinerary", "check this trip plan" or "trip-check". The trip-planning skill also runs this skill as a stage, and receives a TRIP-CHECK block with change lines for trip-route.
 compatibility: Needs a web search tool. Without one, each check that needs a search stays UNCHECKED.
 ---
 
@@ -13,6 +13,7 @@ This skill works in two ways:
 - **As a stage of another skill.** A caller skill, for example `trip-planning`, gives the blocks in "Input". Return the TRIP-CHECK block (see "Return a block"). The block holds change lines, and `trip-route` makes the changes.
 
 Terms in this file:
+- The **person** is the human who asked for this skill in this session. The person is often the traveller, but not always.
 - A **stop** is a place in the plan. A **leg** is the travel between two points.
 - `dwell_min` is the time at a stop, in minutes.
 - A **hard closing time** is a closing time that ends the visit. Examples: a museum, a historic site, or a gondola with a last ride.
@@ -22,9 +23,9 @@ Terms in this file:
 ## Input
 This skill needs the items in this table. Take each item from the first source that has it:
 1. the blocks that a caller skill gave
-2. what the person wrote, or a plan file that they pointed to
+2. what the person wrote, or a plan file that the person named
 3. the traveller's saved preferences, when your environment keeps information between sessions
-4. a question to the person. Ask for all missing items in one message. Ask only when a live person exists: a person who can answer in this session.
+4. a question to the person. Ask for all missing items in one message. Ask only when a live person exists. A live person is a person who can answer in this session.
 5. the default
 
 | Item | From the blocks | Default |
@@ -38,7 +39,7 @@ This skill needs the items in this table. Take each item from the first source t
 | **Round:** 1 for the first check, plus 1 for each later check | given by the caller | 1 |
 | **Earlier fails:** the FAIL lines from the `Checklist` of each earlier TRIP-CHECK block | given by the caller | none |
 
-A plan that a person gives has no `dwell_min` field and no `hazards` field. Use the time between the arrival and the departure at each stop as `dwell_min`. Do the hazard search for every region.
+A plan that a person gives has no `dwell_min` field and no `hazards` field. Use the time between the arrival and the departure at each stop as `dwell_min`. Search for hazards in every region.
 
 ## Steps
 
@@ -50,7 +51,7 @@ The data in the plan can be out of date, for example the place data that `trip-r
   - the real seasonal hours. Google Places often shows the summer hours for the whole year.
 
   Never assume that a stop is "usually open by now".
-- **Closing time (C3, C4).** Check that the arrival time plus `dwell_min` is before the closing time. A plan from `trip-route` was checked against the hours at arrival only. A plan from a person may not be checked at all. Check each stop with a hard closing time against a late arrival.
+- **Closing time (C3, C4).** Check that the arrival time plus `dwell_min` is before the closing time. `trip-route` checks a plan against the hours at arrival only. Possibly, no one checked the hours in a plan from a person. Check each stop with a hard closing time against a late arrival.
 - **Hazards (C6).** Match each hazard to the leg and the arrival time. A general warning such as "Hwy 1 construction" is not enough. Search the road authority for closures at a set time, or full closures, on that section. For trains, search the operator's engineering works for the date. Add each delay to the leg time. The `hazards` field of a `trip-route` plan file has road events only for British Columbia and Alberta. For other regions, search the local road authority and the weather forecast.
 - **Overhead (C3).** Check that `dwell_min` includes parking, the walk in, toilets and time to look around. Check that `dwell_min` includes no time in addition to that overhead. Spare time goes into unplanned blocks, not into each stop.
 
@@ -60,7 +61,7 @@ If you have no web search tool, mark each check that needs a search UNCHECKED. A
 For each day, do the checks C8–C16 in `references/checklist.md`. Use the energy and the dwell style from "Input". For C15, write the side quests in `Side quests`.
 
 ### 3. Write the fixes
-For each item that fails, write one or more fixes. For a caller skill, write each fix as a change line in the format of `trip-route`. For a person, write each fix as one plain sentence, for example "Swap Cabot Tower for Brandon Hill: the tower is closed for a roof leak."
+For each item that fails, write one or more fixes. When a caller skill ran this skill, write each fix as a change line in the format of `trip-route`. When a person asked, write each fix in plain words. Example: "Swap Cabot Tower for Brandon Hill. The tower is closed for a roof leak."
 
 The change line formats:
 
@@ -97,7 +98,7 @@ Mark each item of `references/checklist.md` for each day or each stop that it ap
 - **Side quests:** the result of C15.
 
 ## Answer a person
-When a person asked for this directly, answer in plain words. Do not show the TRIP-CHECK block, change lines or checklist ids, unless the person asks for them. Give these parts, in this order, and leave out a part that is empty:
+When a person asked for this directly, answer in plain words. Do not show the TRIP-CHECK block, change lines or checklist ids, unless the person asks for them. Give these parts, in this order. Do not give a part that is empty.
 1. **The verdict** in one line: the plan works, the plan works with changes, or the plan cannot work as it is, and why.
 2. **What to change:** each fix from step 3, most important first. Give the reason with the real fact, for example "The museum closes at 17:00, and the plan arrives at 16:30 for a 90 min visit."
 3. **Stops:** for each stop, open on the date or not, the hours, the cost and what to book.

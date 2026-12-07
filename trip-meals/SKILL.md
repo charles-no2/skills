@@ -1,6 +1,6 @@
 ---
 name: trip-meals
-description: Pick named places to eat for a trip or a day out. Find each meal window that the plan covers, and choose 1 or 2 places for each window that fit the time, the route and the atmosphere the traveller wants. Check the hours on the date, the queue and the booking. Works from a plan in any form, for example a pasted itinerary, a list of stops and times, or a route and a time window. Use when someone asks "where should we eat on this trip", "find lunch on this route" or "trip-meals". The trip-planning skill also runs it as a stage and gets back a TRIP-MEALS block with change lines for trip-route.
+description: Pick named places to eat for a trip or a day out. Find each meal window that the plan covers. For each window, choose 1 or 2 places that fit the time, the route and the atmosphere the traveller wants. Check the hours on the date, the queue and the booking. Works from a plan in any form, for example a pasted itinerary, a list of stops and times, or a route and a time window. Use when someone asks "where should we eat on this trip", "find lunch on this route" or "trip-meals". The trip-planning skill also runs this skill as a stage, and receives a TRIP-MEALS block with change lines for trip-route.
 compatibility: Needs a web search tool. Without one, the skill gives the meal windows and no places.
 ---
 
@@ -15,12 +15,13 @@ This skill works in two ways:
 Terms in this file:
 - A **meal window** is a usual meal time that the plan covers: breakfast 07:00–09:00, lunch 12:00–14:00 or dinner 18:00–20:00.
 - **Meal examples** are places where the traveller likes to eat. They show the atmosphere the traveller wants.
+- The **person** is the human who asked for this skill in this session. The person is often the traveller, but not always.
 - A **live person** is a person who can answer questions in this session.
 
 ## Input
 This skill needs the items in this table. Take each item from the first source that has it:
 1. the blocks that a caller skill gave
-2. what the person wrote, or a plan file that they pointed to
+2. what the person wrote, or a plan file that the person named
 3. the traveller's saved preferences, when your environment keeps information between sessions
 4. a question to the person. Ask for all missing items in one message. Ask only when a live person exists.
 5. the default
@@ -72,7 +73,7 @@ When a person asked for this directly, answer in plain words. Do not show the TR
 For each meal window, in time order, give:
 - the day, the meal and the time, for example "Saturday lunch, about 12:30"
 - the area, and why there: for example "near the SS Great Britain, your stop before lunch"
-- the main place: its name, the hours on the date, the time to allow with the queue, how to book, and one line on the setting and the food
+- the main place: its name, the hours on the date, the time to allow with the queue, and how to book. Add one line on the setting and the food.
 - the backup place, in one line
 
 Then say what you could not check, in plain words. Example: "I could not check the Sunday hours of Pasta Loco. Phone them before you go."
